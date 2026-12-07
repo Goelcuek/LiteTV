@@ -198,6 +198,12 @@ class RowAdapter(
             play.setOnClickListener { card?.let(onPlay) }
             details.setOnClickListener { card?.let(onClick) }
             details.setOnLongClickListener { card?.let(onLongClick); true }
+            // Focusing the banner's buttons brings the whole banner (title included) into view.
+            val toTop = View.OnFocusChangeListener { _, has ->
+                if (has) (itemView.parent as? RecyclerView)?.smoothScrollToPosition(0)
+            }
+            play.onFocusChangeListener = toTop
+            details.onFocusChangeListener = toTop
         }
 
         fun bind(r: Row) {

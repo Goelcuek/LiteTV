@@ -270,6 +270,46 @@ object Repo {
         return out.visible()
     }
 
+    /**
+     * "For you" when YouTube gives us no related videos: search for videos like the last
+     * few things you watched (one search per video, in parallel) and interleave the results.
+     */
+    suspend fun forYouFromSearch(): List<Card> {
+        val history = Store.history().filter { it.type == Card.VIDEO }
+        if (history.isEmpty()) return emptyList()
+        val watched = history.map { it.url }.toHashSet()
+        val seeds = history.distinctBy { it.channelUrl ?: it.url }.take(4)
+        val groups = coroutineScope {
+            seeds.map { seed ->
+                async {
+                    // Titles like "Race Highlights | 2026 Abu Dhabi Grand Prix": the part before
+                    // the first separator is usually the topic; add the channel to stay on-topic.
+                    val topic = seed.title.split('|', '–', '—', '#').map { it.trim() }
+                        .firstOrNull { it.length >= 6 } ?: seed.title
+                    val q = listOfNotNull(seed.channelName?.takeIf { it.isNotBlank() }, topic.take(60)).joinToString(" ")
+                    runCatching { SearchFeed(q).load() }.getOrDefault(emptyList())
+                        .filter { it.type == Card.VIDEO && !it.live && it.url !in watched }
+                        .take(12)
+                        .map { it.copy(note = "Because you watched ${seed.title}") }
+                        .toMutableList()
+                }
+            }.awaitAll()
+        }
+        val out = ArrayList<Card>()
+        val seen = HashSet<String>()
+        var added = true
+        while (added && out.size < 40) {
+            added = false
+            for (g in groups) {
+                while (g.isNotEmpty()) {
+                    val c = g.removeAt(0)
+                    if (seen.add(c.url)) { out += c; added = true; break }
+                }
+            }
+        }
+        return out.visible()
+    }
+
     /** Latest uploads from the (non-subscribed) channels you watch the most. */
     suspend fun fromChannelsYouWatch(): List<Card> {
         val subs = Store.subscriptions().map { it.url }.toHashSet()
