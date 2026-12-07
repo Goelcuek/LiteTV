@@ -57,6 +57,11 @@ on the TV. The kids PIN is stored only as a salted hash and is never included in
 ## Install on the TV
 - **adb:** `adb connect <tv-ip>` then `adb install LiteTV-*.apk`
 - Or use the *Downloader* / *Send Files to TV* apps
+- After that, updates install from inside the app (Settings → Check for updates)
+
+**Upgrading from 0.1.9 or older:** those versions were signed with a different (public) key, so Android won't
+update them in place. Back up first (Settings → Phone, open the page on your phone, *Download backup*), uninstall
+LiteTV, install the new version, then restore the backup from the phone page. This is needed only once.
 
 ## When YouTube breaks playback
 YouTube changes things often. The fix is usually to update the extractor version in `app/build.gradle.kts` to the latest
