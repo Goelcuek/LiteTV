@@ -15,7 +15,7 @@ No Google account, no ads, no Play Services. The release APK is a few MB.
 - **Phone page:** open `http://<tv-ip>:8090` on a phone on the same Wi-Fi while LiteTV is open to **play a link on the TV**, **import subscriptions** (Google Takeout / NewPipe), and **back up / restore** everything
 - **Made-for-kids videos** (YouTube blocks these for third-party clients) play through an experimental fallback at 360p
 - Option to **hide Shorts**; **in-app updates** from GitHub Releases; Android TV **home-screen channel** and **Play Next** row
-- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: left/right skip (10 s by default, set in Settings), **Up** opens chapters, channel up/down jump chapters, **Menu / Info** opens player options
+- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: **left/right** skip (10 s by default, set in Settings), **OK** plays/pauses, **Up** opens chapters (or the top buttons), channel up/down jump chapters, **Menu / Info** opens player options
 
 ## Why it's light
 | Choice | Effect |

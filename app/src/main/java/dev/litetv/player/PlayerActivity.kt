@@ -730,7 +730,32 @@ class PlayerActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- keys
 
-    private var lastSeekAt = 0L
+    private fun isInside(v: View?, parent: View): Boolean {
+        var x: View? = v
+        while (x != null) {
+            if (x === parent) return true
+            x = x.parent as? View
+        }
+        return false
+    }
+
+    /** Focuses the first visible button in the top bar (Channel, CC, Audio, Speed, Quality). */
+    private fun focusTopBar() {
+        val bar = topBar as? android.view.ViewGroup ?: return
+        for (i in 0 until bar.childCount) {
+            val c = bar.getChildAt(i)
+            if (c.visibility == View.VISIBLE && c.isFocusable) { c.requestFocus(); return }
+        }
+    }
+
+    private fun togglePlay(p: ExoPlayer) {
+        when {
+            p.playbackState == Player.STATE_ENDED -> { p.seekTo(0); p.play() }
+            p.playWhenReady -> p.pause()
+            else -> p.play()
+        }
+        playerView.showController()
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val p = player
@@ -747,35 +772,65 @@ class PlayerActivity : ComponentActivity() {
             if (countdown > 0) cancelCountdown().also { countdown = 0 }
             return super.dispatchKeyEvent(event)
         }
-        if (errorBox.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN && p != null) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_INFO -> {
-                    showOptions(); return true
+        if (upNext.visibility == View.VISIBLE || errorBox.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
+        if (p == null) return super.dispatchKeyEvent(event)
+
+        val down = event.action == KeyEvent.ACTION_DOWN
+        // While a top-bar button has focus, the D-pad moves between those buttons and OK presses
+        // them; Down goes back to the video.
+        if (topBar.visibility == View.VISIBLE && isInside(currentFocus, topBar)) {
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (down) { playerView.requestFocus(); playerView.showController() }
+                return true
+            }
+            if (down) playerView.showController() // keep the controls up while choosing
+            return super.dispatchKeyEvent(event)
+        }
+
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_INFO -> {
+                if (down) showOptions(); return true
+            }
+            KeyEvent.KEYCODE_CAPTIONS -> { if (down) showCaptionsDialog(); return true }
+            // Chapters: channel up/down and next/previous keys jump between them.
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (chapters().isNotEmpty()) {
+                if (down) jumpChapter(+1); return true
+            }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (chapters().isNotEmpty()) {
+                if (down) jumpChapter(-1); return true
+            }
+            // Left/right always skip (holding the key keeps skipping).
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (down) {
+                    if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) p.seekBack() else p.seekForward()
+                    playerView.showController()
+                    showPreview(p.currentPosition, 1500)
                 }
-                KeyEvent.KEYCODE_CAPTIONS -> { showCaptionsDialog(); return true }
-                // Chapters: channel up/down and next/previous keys jump between them; Up opens the list.
-                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (chapters().isNotEmpty()) { jumpChapter(+1); return true }
-                KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (chapters().isNotEmpty()) { jumpChapter(-1); return true }
-                KeyEvent.KEYCODE_DPAD_UP -> if (!playerView.isControllerFullyVisible && chapters().isNotEmpty()) {
-                    showChaptersDialog(); return true
+                return true
+            }
+            // OK / play-pause: start and stop.
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
+                if (down && event.repeatCount == 0) togglePlay(p)
+                return true
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) { p.play(); playerView.showController() }; return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) { p.pause(); playerView.showController() }; return true }
+            // Up: the chapter list (if any), otherwise the top-bar buttons.
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (down && event.repeatCount == 0) {
+                    if (!playerView.isControllerFullyVisible && chapters().isNotEmpty()) showChaptersDialog()
+                    else { playerView.showController(); focusTopBar() }
                 }
-                // Left/right skip by the step from Settings while the controls are hidden, and keep
-                // skipping on repeated presses (the controls popping up doesn't steal the keys).
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    val now = SystemClock.uptimeMillis()
-                    if (!playerView.isControllerFullyVisible || now - lastSeekAt < 3000) {
-                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) p.seekBack() else p.seekForward()
-                        lastSeekAt = now
-                        playerView.showController()
-                        showPreview(p.currentPosition, 1500)
-                        return true
-                    }
-                }
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (down) playerView.showController()
+                return true
             }
         }
         // First BACK hides the controls while playing; second BACK leaves the player.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && playerView.isControllerFullyVisible && p?.isPlaying == true) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && playerView.isControllerFullyVisible && p.isPlaying) {
             if (event.action == KeyEvent.ACTION_UP) playerView.hideController()
             return true
         }
