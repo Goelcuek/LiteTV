@@ -4,16 +4,18 @@ A fast, lightweight YouTube client for **Android TV / Google TV / Fire TV**.
 No Google account, no ads, no Play Services. The release APK is a few MB.
 
 ## Features
-- **Home:** a **"For you"** hero and rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
-- **Search** with live suggestions, recent searches and **voice search**
-- **Video details** page (description, stats, resume / start over, related videos)
-- **Channels** with Videos / Shorts / Live / Playlists tabs; **playlists** with "Play all"
-- Local **subscriptions**, **watch later**, history with resume; **import subscriptions** from Google Takeout or NewPipe (Settings → Import, then open `http://<tv-ip>:8090` on a phone or PC on the same Wi-Fi)
-- **Player:** adaptive quality, manual quality, **subtitles**, **audio language**, **playback speed**, **SponsorBlock** skipping, up-next overlay with countdown, playlist queue, fallback to a simpler stream if one fails
+- **Home:** a **"For you"** banner and rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
+- **Search** with live suggestions, recent searches, **voice search** and **filters** (type, upload date, length, sort)
+- **Video details** page: description, stats with **dislike counts** (Return YouTube Dislike), **comments**, related videos
+- **Channels** with Videos / Shorts / Live / Playlists tabs; YouTube **playlists**, and **your own playlists** stored on the TV
+- Local **subscriptions**, **watch later**, history with resume, **hide watched videos**, **"Don't recommend this channel"**
+- **Profiles** with separate history and recommendations, and **kids profiles** (only subscribed channels, PIN-protected)
+- **Player:** adaptive quality, subtitles, audio language, speed (**remembered per channel**), **chapters** (markers, list, jump keys), **preview thumbnails while skipping**, **sleep timer**, **audio-only mode**, SponsorBlock, up-next with countdown (finds similar videos if YouTube sends none)
+- **Clearer titles and thumbnails** with DeArrow (optional)
+- **Phone page:** open `http://<tv-ip>:8090` on a phone on the same Wi-Fi while LiteTV is open to **play a link on the TV**, **import subscriptions** (Google Takeout / NewPipe), and **back up / restore** everything
 - **Made-for-kids videos** (YouTube blocks these for third-party clients) play through an experimental fallback at 360p
-- Option to **hide Shorts**; **in-app updates** from GitHub Releases
-- Android TV **home-screen channel** and **Play Next** row
-- D-pad-first UI. Long-press a video (or press Menu) for more options; while playing, left/right skip back/forward (10 s by default, change it in Settings) and **Menu / Info** opens the player options
+- Option to **hide Shorts**; **in-app updates** from GitHub Releases; Android TV **home-screen channel** and **Play Next** row
+- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: left/right skip (10 s by default, set in Settings), **Up** opens chapters, channel up/down jump chapters, **Menu / Info** opens player options
 
 ## Why it's light
 | Choice | Effect |

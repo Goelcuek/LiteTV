@@ -23,7 +23,8 @@ import dev.litetv.data.Card
 import dev.litetv.data.Importer
 import dev.litetv.data.Repo
 import dev.litetv.data.Store
-import dev.litetv.net.ImportServer
+import dev.litetv.data.Profiles
+import dev.litetv.net.PhoneServer
 import dev.litetv.net.Updater
 import dev.litetv.tv.TvHome
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Section { HOME, SUBS, LATER, HISTORY }
+    private enum class Section { HOME, SUBS, LATER, PLAYLISTS, HISTORY }
 
     private lateinit var list: RecyclerView
     private lateinit var loading: ProgressBar
@@ -80,11 +81,17 @@ class MainActivity : ComponentActivity() {
             Section.HOME to findViewById(R.id.nav_home),
             Section.SUBS to findViewById(R.id.nav_subs),
             Section.LATER to findViewById(R.id.nav_later),
+            Section.PLAYLISTS to findViewById(R.id.nav_playlists),
             Section.HISTORY to findViewById(R.id.nav_history),
         )
         navViews.forEach { (s, v) -> v.setOnClickListener { show(s); focusContent() } }
         findViewById<View>(R.id.nav_search).setOnClickListener { startActivity(Intent(this, SearchActivity::class.java)) }
-        findViewById<View>(R.id.nav_settings).setOnClickListener { showSettings() }
+        findViewById<View>(R.id.nav_settings).setOnClickListener {
+            // Kids profiles need the PIN for settings.
+            if (Store.kids) ProfileUi.askPin(this) { showSettings() } else showSettings()
+        }
+        val kids = Store.kids
+        findViewById<View>(R.id.nav_search).visibility = if (kids) View.GONE else View.VISIBLE
 
         // The side menu expands while it has focus and collapses to icons when you leave it.
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
@@ -97,6 +104,10 @@ class MainActivity : ComponentActivity() {
         navViews.getValue(Section.HOME).requestFocus()
 
         lifecycleScope.launch { Updater.checkInBackground(this@MainActivity) }
+        // More than one person uses this TV: ask who's watching.
+        if (savedInstanceState == null && Profiles.all().size > 1 && !Store.kids) {
+            ProfileUi.pick(this) { recreate() }
+        }
     }
 
     override fun onResume() {
@@ -108,6 +119,7 @@ class MainActivity : ComponentActivity() {
         Section.HOME -> if (homeLoaded) refreshLocalRows() else Unit
         Section.HISTORY -> showGrid(Store.history(), "Nothing watched yet.")
         Section.LATER -> showGrid(Store.watchLater(), "Nothing saved yet.\nLong-press a video and choose \"Save to Watch later\".")
+        Section.PLAYLISTS -> showPlaylists()
         Section.SUBS -> Unit
     }
 
@@ -162,9 +174,15 @@ class MainActivity : ComponentActivity() {
             Section.HOME -> showHome()
             Section.SUBS -> showSubs()
             Section.LATER -> showGrid(Store.watchLater(), "Nothing saved yet.\nLong-press a video and choose \"Save to Watch later\".")
+            Section.PLAYLISTS -> showPlaylists()
             Section.HISTORY -> showGrid(Store.history(), "Nothing watched yet.")
         }
     }
+
+    private fun showPlaylists() = showGrid(
+        Store.playlistNames().map { Nav.localPlaylistCard(it) },
+        "No playlists yet.\nLong-press a video and choose \"Add to playlist…\"."
+    )
 
     private fun showGrid(items: List<Card>, empty: String) {
         list.layoutManager = GridLayoutManager(this, 4)
@@ -212,9 +230,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        var pending = Repo.HOME_KIOSKS.size
-        loading.visibility = View.VISIBLE
-        for ((id, title) in Repo.HOME_KIOSKS) {
+        // Kids profiles only see their subscriptions, never trending.
+        val kiosks = if (Store.kids) emptyList() else Repo.HOME_KIOSKS
+        if (kiosks.isEmpty() && Store.kids && subs.isEmpty()) {
+            showMessage("This kids profile has no channels yet.\nA grown-up can open Settings (PIN), then subscribe to channels for it.")
+        }
+        var pending = kiosks.size
+        if (pending > 0) loading.visibility = View.VISIBLE
+        for ((id, title) in kiosks) {
             lifecycleScope.launch {
                 val cards = runCatching { Repo.kiosk(id) }.getOrNull().orEmpty()
                 if (cards.isNotEmpty()) {
@@ -309,41 +332,63 @@ class MainActivity : ComponentActivity() {
         val heights = listOf(480, 720, 1080, 1440, 2160)
         val steps = listOf(5, 10, 15, 20, 30, 60)
         val codecs = listOf("avc1" to "H.264 (best compatibility)", "vp9" to "VP9", "av01" to "AV1")
-        val items = arrayOf(
-            "Max quality: ${Store.maxHeight}p",
-            "Preferred codec: ${codecs.first { it.first == Store.codec }.second}",
-            "Autoplay next video: ${onOff(Store.autoplay)}",
-            "Left / right skips: ${Store.seekStep} seconds",
-            "SponsorBlock (skip sponsors, intros…): ${onOff(Store.sponsorBlock)}",
-            "Hide Shorts: ${onOff(Store.hideShorts)}",
-            "Show details before playing: ${onOff(Store.showDetails)}",
-            "Import subscriptions…",
-            "Subscriptions: ${Store.subscriptions().size} channels",
-            "Clear watch history",
-            "Clear search history",
-            "Check for updates (current ${BuildConfig.VERSION_NAME})",
+        fun reloadHome() { homeLoaded = false; rowAdapter.submit(emptyList()) }
+        // Each entry: label -> action; the action returns true to reopen Settings afterwards.
+        val entries = listOf<Pair<String, () -> Boolean>>(
+            "Profile: ${Profiles.current().name} (switch or manage)" to { ProfileUi.pick(this) { recreate() }; false },
+            "Max quality: ${Store.maxHeight}p" to { Store.maxHeight = heights[(heights.indexOf(Store.maxHeight) + 1) % heights.size]; true },
+            "Preferred codec: ${codecs.first { it.first == Store.codec }.second}" to {
+                Store.codec = codecs[(codecs.indexOfFirst { it.first == Store.codec } + 1) % codecs.size].first; true
+            },
+            "Autoplay next video: ${onOff(Store.autoplay)}" to { Store.autoplay = !Store.autoplay; true },
+            "Left / right skips: ${Store.seekStep} seconds" to {
+                Store.seekStep = steps[(steps.indexOf(Store.seekStep) + 1) % steps.size]; true
+            },
+            "SponsorBlock (skip sponsors, intros…): ${onOff(Store.sponsorBlock)}" to { Store.sponsorBlock = !Store.sponsorBlock; true },
+            "Audio only (saves data): ${onOff(Store.audioOnly)}" to { Store.audioOnly = !Store.audioOnly; true },
+            "Hide Shorts: ${onOff(Store.hideShorts)}" to { Store.hideShorts = !Store.hideShorts; reloadHome(); true },
+            "Hide watched videos: ${onOff(Store.hideWatched)}" to { Store.hideWatched = !Store.hideWatched; reloadHome(); true },
+            "Clearer titles & thumbnails (DeArrow): ${onOff(Store.deArrow)}" to {
+                Store.deArrow = !Store.deArrow; reloadHome(); true
+            },
+            "Show details before playing: ${onOff(Store.showDetails)}" to { Store.showDetails = !Store.showDetails; true },
+            "Blocked channels: ${Store.blockedChannels().size}" to { showBlocked(); false },
+            "Phone: send videos, import, backup…" to { showPhone(); false },
+            "Import subscriptions…" to { showPhone(); false },
+            "Subscriptions: ${Store.subscriptions().size} channels" to { show(Section.SUBS); false },
+            "Clear watch history" to {
+                Store.clearHistory(); toast("History cleared"); refreshLocalRows()
+                rowAdapter.remove(ROW_FEATURED); rowAdapter.remove(ROW_FOR_YOU); featuredRank = Int.MAX_VALUE
+                true
+            },
+            "Clear search history" to { Store.clearSearches(); toast("Search history cleared"); true },
+            "Check for updates (current ${BuildConfig.VERSION_NAME})" to {
+                lifecycleScope.launch { Updater.checkNow(this@MainActivity) }; false
+            },
         )
         AlertDialog.Builder(this)
             .setTitle("Settings")
-            .setItems(items) { _, which ->
-                var reopen = true
-                when (which) {
-                    0 -> Store.maxHeight = heights[(heights.indexOf(Store.maxHeight) + 1) % heights.size]
-                    1 -> Store.codec = codecs[(codecs.indexOfFirst { it.first == Store.codec } + 1) % codecs.size].first
-                    2 -> Store.autoplay = !Store.autoplay
-                    3 -> Store.seekStep = steps[(steps.indexOf(Store.seekStep) + 1) % steps.size]
-                    4 -> Store.sponsorBlock = !Store.sponsorBlock
-                    5 -> { Store.hideShorts = !Store.hideShorts; homeLoaded = false; rowAdapter.submit(emptyList()) }
-                    6 -> Store.showDetails = !Store.showDetails
-                    7 -> { reopen = false; showImport() }
-                    8 -> { reopen = false; show(Section.SUBS) }
-                    9 -> { Store.clearHistory(); toast("History cleared"); refreshLocalRows(); rowAdapter.remove(ROW_FEATURED); rowAdapter.remove(ROW_FOR_YOU); featuredRank = Int.MAX_VALUE }
-                    10 -> { Store.clearSearches(); toast("Search history cleared") }
-                    11 -> { reopen = false; lifecycleScope.launch { Updater.checkNow(this@MainActivity) } }
-                }
-                if (reopen) showSettings()
+            .setItems(entries.map { it.first }.toTypedArray()) { _, which ->
+                if (entries[which].second()) showSettings()
             }
             .setOnDismissListener { if (!homeLoaded && section == Section.HOME) showHome() }
+            .show()
+    }
+
+    private fun showBlocked() {
+        val blocked = Store.blockedChannels()
+        if (blocked.isEmpty()) {
+            toast("No blocked channels. Long-press a video → \"Don't recommend this channel\".")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Tap a channel to recommend it again")
+            .setItems(blocked.map { it.title }.toTypedArray()) { _, w ->
+                Store.setBlocked(blocked[w], false)
+                toast("${blocked[w].title} can be recommended again")
+                homeLoaded = false
+                if (section == Section.HOME) { rowAdapter.submit(emptyList()); showHome() }
+            }
+            .setPositiveButton("Done", null)
             .show()
     }
 
@@ -351,33 +396,31 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- import
 
-    private fun showImport() {
-        val server = ImportServer { bytes ->
-            val msg = runCatching { "Imported ${Importer.import(bytes)} new channels. You can close this page." }
-                .getOrElse { "Import failed: ${it.message}" }
-            runOnUiThread { toast(msg) }
-            msg
-        }
-        val address = server.start()
+    /** The TV's web page for phones: play a link, import subscriptions, back up / restore. */
+    private fun showPhone() {
+        PhoneServer.start()
+        val address = PhoneServer.address()
         val text = buildString {
-            append("Supported: Google Takeout subscriptions.csv (or the whole Takeout .zip), ")
-            append("or a NewPipe subscriptions export (.json).\n\n")
             if (address != null) {
-                append("On your phone or computer (same Wi-Fi), open:\n\n    $address\n\nand upload the file.")
+                append("On your phone or computer (same Wi-Fi), open:\n\n    $address\n\n")
+                append("There you can:\n")
+                append("•  paste a YouTube link to play it on the TV\n")
+                append("•  import subscriptions (Google Takeout subscriptions.csv or .zip, or a NewPipe .json)\n")
+                append("•  download a backup of everything, or restore one\n\n")
+                append("The page works whenever LiteTV is open on the TV.")
             } else {
-                append("Couldn't start the upload page (no Wi-Fi/Ethernet address found).")
+                append("Couldn't start the phone page (no Wi-Fi/Ethernet address found).")
             }
         }
         AlertDialog.Builder(this)
-            .setTitle("Import subscriptions")
+            .setTitle("Phone")
             .setMessage(text)
             .setPositiveButton("Done", null)
-            .setNeutralButton("Choose file on this TV") { _, _ ->
+            .setNeutralButton("Import a file on this TV") { _, _ ->
                 runCatching { pickFile.launch(arrayOf("*/*")) }
                     .onFailure { toast("This TV has no file picker. Use the web page instead.") }
             }
             .setOnDismissListener {
-                server.stop()
                 homeLoaded = false
                 if (section == Section.HOME) { rowAdapter.submit(emptyList()); showHome() }
             }
@@ -397,7 +440,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_SEARCH) {
+        if (keyCode == KeyEvent.KEYCODE_SEARCH && !Store.kids) {
             startActivity(Intent(this, SearchActivity::class.java).putExtra(SearchActivity.EXTRA_VOICE, true))
             return true
         }

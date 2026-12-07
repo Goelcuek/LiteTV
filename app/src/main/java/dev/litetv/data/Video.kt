@@ -4,11 +4,15 @@ import android.text.Html
 import dev.litetv.net.KidsFallback
 import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.stream.Frameset
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
 
 /** A caption track that can be side-loaded as WebVTT. */
 data class Sub(val url: String, val lang: String, val label: String, val auto: Boolean)
+
+/** A chapter of a video. */
+data class Chapter(val startMs: Long, val title: String)
 
 /** An audio language/dub choice. */
 data class AudioChoice(val id: String, val label: String)
@@ -38,6 +42,9 @@ class Video(
     val audioChoices: List<AudioChoice>,
     val info: StreamInfo?,
     val fallback: KidsFallback.Result?,
+    val chapters: List<Chapter> = emptyList(),
+    /** Storyboards for seek previews (may be empty). */
+    val frames: List<Frameset> = emptyList(),
 ) {
     fun toCard(positionMs: Long = 0) = Card(
         type = Card.VIDEO,
@@ -97,6 +104,13 @@ class Video(
                 audioChoices = audios,
                 info = i,
                 fallback = null,
+                chapters = runCatching {
+                    i.streamSegments.orEmpty()
+                        .map { Chapter(it.startTimeSeconds * 1000L, it.title ?: "") }
+                        .sortedBy { it.startMs }
+                        .distinctBy { it.startMs }
+                }.getOrDefault(emptyList()).let { if (it.size >= 2) it else emptyList() },
+                frames = runCatching { i.previewFrames.orEmpty() }.getOrDefault(emptyList()),
             )
         }
     }

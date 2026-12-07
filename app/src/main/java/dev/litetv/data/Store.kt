@@ -8,9 +8,20 @@ import org.json.JSONObject
 
 /** Tiny local persistence (SharedPreferences + JSON). No database = no extra RAM or startup cost. */
 object Store {
-    private val prefs: SharedPreferences by lazy {
-        App.instance.getSharedPreferences("litetv", Context.MODE_PRIVATE)
+    @Volatile private var cached: SharedPreferences? = null
+
+    /** The current profile's data. */
+    private val prefs: SharedPreferences
+        get() = cached ?: App.instance.getSharedPreferences(Profiles.prefsName(), Context.MODE_PRIVATE).also { cached = it }
+
+    /** Call after switching profile or restoring a backup. */
+    fun reload() {
+        cached = null
+        watchedCache = null
+        blockedCache = null
     }
+
+    val kids: Boolean get() = Profiles.current().kids
 
     private fun readList(key: String): MutableList<Card> {
         val raw = prefs.getString(key, null) ?: return mutableListOf()
@@ -62,7 +73,94 @@ object Store {
 
     fun removeHistory(url: String) = writeList("history", readList("history").filterNot { it.url == url })
 
-    fun clearHistory() = prefs.edit().remove("history").remove("pool").apply()
+    fun clearHistory() {
+        prefs.edit().remove("history").remove("pool").remove("watched").apply()
+        watchedCache = null
+    }
+
+    // ---- Watched (finished) videos, for "Hide watched videos" ----
+    @Volatile private var watchedCache: Set<String>? = null
+
+    private fun readStrings(key: String): MutableList<String> {
+        val raw = prefs.getString(key, null) ?: return mutableListOf()
+        return runCatching { JSONArray(raw).let { a -> MutableList(a.length()) { a.getString(it) } } }.getOrDefault(mutableListOf())
+    }
+
+    fun watched(): Set<String> = watchedCache ?: readStrings("watched").toHashSet().also { watchedCache = it }
+
+    fun setWatched(url: String, on: Boolean) {
+        val list = readStrings("watched").filterNot { it == url }.toMutableList()
+        if (on) list.add(0, url)
+        prefs.edit().putString("watched", JSONArray(list.take(2000)).toString()).apply()
+        watchedCache = null
+    }
+
+    // ---- Channels you never want recommended ----
+    @Volatile private var blockedCache: Set<String>? = null
+
+    fun blockedChannels(): List<Card> = readList("blocked")
+
+    fun blockedUrls(): Set<String> = blockedCache ?: blockedChannels().map { it.url }.toHashSet().also { blockedCache = it }
+
+    fun setBlocked(channel: Card, on: Boolean) {
+        val list = readList("blocked").filterNot { it.url == channel.url }.toMutableList()
+        if (on) list.add(0, channel)
+        writeList("blocked", list)
+        blockedCache = null
+    }
+
+    // ---- Your own playlists (stored on the TV) ----
+    private fun playlistsJson(): JSONObject =
+        runCatching { JSONObject(prefs.getString("playlists", "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    fun playlistNames(): List<String> {
+        val o = playlistsJson()
+        return o.keys().asSequence().toList().sortedBy { it.lowercase() }
+    }
+
+    fun playlist(name: String): List<Card> {
+        val a = playlistsJson().optJSONArray(name) ?: return emptyList()
+        return List(a.length()) { Card.fromJson(a.getJSONObject(it)) }
+    }
+
+    private fun writePlaylist(name: String, cards: List<Card>?) {
+        val o = playlistsJson()
+        if (cards == null) o.remove(name)
+        else o.put(name, JSONArray().also { a -> cards.forEach { a.put(it.toJson()) } })
+        prefs.edit().putString("playlists", o.toString()).apply()
+    }
+
+    fun createPlaylist(name: String) { if (playlistsJson().optJSONArray(name) == null) writePlaylist(name, emptyList()) }
+
+    /** Returns false if the video was already in the playlist. */
+    fun addToPlaylist(name: String, card: Card): Boolean {
+        val list = playlist(name)
+        if (list.any { it.url == card.url }) return false
+        writePlaylist(name, list + card.copy(positionMs = 0, note = ""))
+        return true
+    }
+
+    fun removeFromPlaylist(name: String, url: String) = writePlaylist(name, playlist(name).filterNot { it.url == url })
+
+    fun deletePlaylist(name: String) = writePlaylist(name, null)
+
+    fun renamePlaylist(from: String, to: String) {
+        val cards = playlist(from)
+        writePlaylist(from, null)
+        writePlaylist(to, cards)
+    }
+
+    // ---- Playback speed remembered per channel ----
+    fun speedFor(channelUrl: String?): Float? {
+        if (channelUrl.isNullOrEmpty()) return null
+        return getJson("speeds").optDouble(channelUrl, Double.NaN).takeIf { !it.isNaN() }?.toFloat()
+    }
+
+    fun setSpeedFor(channelUrl: String, speed: Float) {
+        val o = getJson("speeds")
+        if (speed == 1f) o.remove(channelUrl) else o.put(channelUrl, speed.toDouble())
+        putJson("speeds", o)
+    }
 
     // ---- Watch later ----
     fun watchLater(): List<Card> = readList("later")
@@ -136,6 +234,19 @@ object Store {
         get() = prefs.getInt("seek_step", 10)
         set(v) = prefs.edit().putInt("seek_step", v).apply()
 
+    var hideWatched: Boolean
+        get() = prefs.getBoolean("hide_watched", false)
+        set(v) = prefs.edit().putBoolean("hide_watched", v).apply()
+
+    /** Community titles/thumbnails from DeArrow instead of clickbait ones. */
+    var deArrow: Boolean
+        get() = prefs.getBoolean("dearrow", false)
+        set(v) = prefs.edit().putBoolean("dearrow", v).apply()
+
+    var audioOnly: Boolean
+        get() = prefs.getBoolean("audio_only", false)
+        set(v) = prefs.edit().putBoolean("audio_only", v).apply()
+
     var showDetails: Boolean
         get() = prefs.getBoolean("show_details", true)
         set(v) = prefs.edit().putBoolean("show_details", v).apply()
@@ -148,4 +259,67 @@ object Store {
     var lastUpdateCheck: Long
         get() = prefs.getLong("update_check", 0)
         set(v) = prefs.edit().putLong("update_check", v).apply()
+}
+
+/** Backup / restore of every profile's data (history, subscriptions, playlists, settings). */
+object Backup {
+    private fun dump(p: SharedPreferences): JSONObject {
+        val o = JSONObject()
+        for ((k, v) in p.all) {
+            val t = when (v) {
+                is String -> "s"; is Int -> "i"; is Long -> "l"; is Boolean -> "b"; is Float -> "f"
+                else -> continue
+            }
+            o.put(k, JSONObject().put("t", t).put("v", v))
+        }
+        return o
+    }
+
+    private fun load(p: SharedPreferences, o: JSONObject) {
+        val e = p.edit().clear()
+        for (k in o.keys()) {
+            val x = o.getJSONObject(k)
+            when (x.getString("t")) {
+                "s" -> e.putString(k, x.getString("v"))
+                "i" -> e.putInt(k, x.getInt("v"))
+                "l" -> e.putLong(k, x.getLong("v"))
+                "b" -> e.putBoolean(k, x.getBoolean("v"))
+                "f" -> e.putFloat(k, x.getDouble("v").toFloat())
+            }
+        }
+        e.commit()
+    }
+
+    fun export(): String {
+        val ctx = App.instance
+        val data = JSONObject()
+        for (pr in Profiles.all()) {
+            val name = Profiles.prefsName(pr.id)
+            data.put(name, dump(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)))
+        }
+        return JSONObject()
+            .put("litetv_backup", 1)
+            .put("created", System.currentTimeMillis())
+            .put("profiles", dump(Profiles.rawPrefs()))
+            .put("data", data)
+            .toString()
+    }
+
+    fun isBackup(bytes: ByteArray): Boolean =
+        runCatching { JSONObject(String(bytes)).has("litetv_backup") }.getOrDefault(false)
+
+    /** Replaces all LiteTV data with the backup. */
+    fun restore(bytes: ByteArray) {
+        val root = JSONObject(String(bytes))
+        require(root.has("litetv_backup")) { "Not a LiteTV backup file" }
+        val ctx = App.instance
+        load(Profiles.rawPrefs(), root.getJSONObject("profiles"))
+        val data = root.getJSONObject("data")
+        for (name in data.keys()) {
+            if (name != "litetv" && !name.startsWith("litetv_p")) continue // only our own files
+            load(ctx.getSharedPreferences(name, Context.MODE_PRIVATE), data.getJSONObject(name))
+        }
+        Store.reload()
+        Repo.clearCaches()
+    }
 }

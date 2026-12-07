@@ -12,6 +12,8 @@ import coil.load
 import dev.litetv.R
 import dev.litetv.data.Card
 import dev.litetv.data.Fmt
+import dev.litetv.data.Store
+import dev.litetv.net.DeArrow
 
 /** Adapter for video/channel/playlist tiles. Used for both grids and horizontal rows. */
 class CardAdapter(
@@ -74,12 +76,26 @@ class CardAdapter(
             }
         }
 
+        private var boundUrl: String? = null
+
         fun bind(c: Card) {
+            boundUrl = c.url
             title.text = c.title
             subtitle.text = c.note.ifEmpty { c.subtitle }
             val isChannel = c.type == Card.CHANNEL
             thumb.scaleType = if (isChannel) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-            thumb.load(c.thumb)
+            val id = if (Store.deArrow) c.videoId else null
+            val cached = id?.let { DeArrow.cached(it) }
+            thumb.load(cached?.thumb ?: c.thumb)
+            cached?.title?.let { title.text = it }
+            if (id != null && cached == null) {
+                // Community titles/thumbnails (DeArrow), applied if this view still shows the card.
+                DeArrow.lookup(id) { b ->
+                    if (boundUrl != c.url) return@lookup
+                    b.title?.let { title.text = it }
+                    b.thumb?.let { thumb.load(it) }
+                }
+            }
 
             when {
                 c.live -> badge(R.drawable.badge_live, "LIVE")

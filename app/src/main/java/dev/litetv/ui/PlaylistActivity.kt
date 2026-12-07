@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import dev.litetv.R
 import dev.litetv.data.Card
 import dev.litetv.data.Repo
+import dev.litetv.data.Store
 import dev.litetv.player.PlayerActivity
 import kotlinx.coroutines.launch
 
@@ -23,8 +24,17 @@ class PlaylistActivity : ComponentActivity() {
     private lateinit var loading: ProgressBar
     private lateinit var name: TextView
     private lateinit var info: TextView
-    private val adapter = CardAdapter({ playFrom(it) }, { Nav.menu(this, it) })
+    private val adapter = CardAdapter({ playFrom(it) }, { c ->
+        val name = localName
+        if (name != null) {
+            Nav.menu(this, c, onChanged = { showLocal(name) }, extra = listOf(
+                "Remove from this playlist" to { Store.removeFromPlaylist(name, c.url); showLocal(name) },
+            ))
+        } else Nav.menu(this, c)
+    })
 
+    /** Name of a playlist stored on the TV, or null for a YouTube playlist. */
+    private var localName: String? = null
     private lateinit var feed: Repo.PlaylistFeed
     private var loadingMore = false
 
@@ -48,6 +58,13 @@ class PlaylistActivity : ComponentActivity() {
         list.adapter = adapter
         list.onNearEnd { loadMore() }
 
+        if (url.startsWith(Nav.LOCAL_PLAYLIST)) {
+            localName = url.removePrefix(Nav.LOCAL_PLAYLIST)
+            showLocal(localName!!)
+            findViewById<View>(R.id.play_all).requestFocus()
+            return
+        }
+
         feed = Repo.PlaylistFeed(url)
         loading.visibility = View.VISIBLE
         lifecycleScope.launch {
@@ -67,6 +84,14 @@ class PlaylistActivity : ComponentActivity() {
         }
     }
 
+    private fun showLocal(name: String) {
+        val items = Store.playlist(name)
+        this.name.text = name
+        info.text = if (items.isEmpty()) "Empty. Long-press any video and choose \"Add to playlist…\"."
+        else "${items.size} videos • on this TV"
+        adapter.submit(items)
+    }
+
     private fun playFrom(c: Card) {
         val videos = adapter.items.filter { it.type == Card.VIDEO }
         val index = videos.indexOfFirst { it.url == c.url }.coerceAtLeast(0)
@@ -74,6 +99,7 @@ class PlaylistActivity : ComponentActivity() {
     }
 
     private fun loadMore() {
+        if (localName != null) return
         if (loadingMore || !feed.hasMore) return
         loadingMore = true
         lifecycleScope.launch {

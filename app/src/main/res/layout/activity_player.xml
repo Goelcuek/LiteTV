@@ -24,21 +24,79 @@
         android:paddingBottom="40dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/title"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textSize="20sp" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/chapter"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/accent"
+                android:textSize="15sp"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView android:id="@+id/btn_channel" style="@style/Pill" android:layout_marginStart="10dp" android:text="Channel" />
         <TextView android:id="@+id/btn_captions" style="@style/Pill" android:layout_marginStart="10dp" android:text="CC" android:visibility="gone" />
         <TextView android:id="@+id/btn_audio" style="@style/Pill" android:layout_marginStart="10dp" android:text="Audio" android:visibility="gone" />
         <TextView android:id="@+id/btn_speed" style="@style/Pill" android:layout_marginStart="10dp" android:text="Speed" />
         <TextView android:id="@+id/btn_quality" style="@style/Pill" android:layout_marginStart="10dp" android:text="Quality" />
+    </LinearLayout>
+
+    <!-- Seek preview: storyboard frame + time, floats above the progress bar -->
+    <LinearLayout
+        android:id="@+id/preview_box"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginBottom="96dp"
+        android:background="#CC000000"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="3dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/preview_image"
+            android:layout_width="224dp"
+            android:layout_height="126dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/preview_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/preview_chapter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxWidth="224dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="@color/accent"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ProgressBar
@@ -121,4 +179,16 @@
             <TextView android:id="@+id/btn_back" style="@style/Pill" android:layout_marginStart="12dp" android:text="Back" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Audio-only mode: darkens the screen after a while; any key brings it back -->
+    <TextView
+        android:id="@+id/dim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F2000000"
+        android:gravity="center"
+        android:text="Audio only · press any key"
+        android:textColor="#55FFFFFF"
+        android:textSize="16sp"
+        android:visibility="gone" />
 </FrameLayout>

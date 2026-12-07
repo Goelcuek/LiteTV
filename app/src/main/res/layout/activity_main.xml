@@ -68,6 +68,7 @@
         <TextView android:id="@+id/nav_home" style="@style/NavItem" android:drawableStart="@drawable/ic_home" android:text="Home" />
         <TextView android:id="@+id/nav_subs" style="@style/NavItem" android:drawableStart="@drawable/ic_subs" android:text="Subscriptions" />
         <TextView android:id="@+id/nav_later" style="@style/NavItem" android:drawableStart="@drawable/ic_later" android:text="Watch later" />
+        <TextView android:id="@+id/nav_playlists" style="@style/NavItem" android:drawableStart="@drawable/ic_playlist" android:text="Playlists" />
         <TextView android:id="@+id/nav_history" style="@style/NavItem" android:drawableStart="@drawable/ic_history" android:text="History" />
         <TextView android:id="@+id/nav_settings" style="@style/NavItem" android:drawableStart="@drawable/ic_settings" android:text="Settings" />
     </LinearLayout>

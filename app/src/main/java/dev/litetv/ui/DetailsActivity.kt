@@ -16,6 +16,10 @@ import coil.load
 import dev.litetv.R
 import dev.litetv.data.Fmt
 import dev.litetv.data.Repo
+import dev.litetv.data.Repo.kidsSafe
+import dev.litetv.data.Repo.visible
+import dev.litetv.net.DeArrow
+import dev.litetv.net.Dislikes
 import dev.litetv.data.Store
 import dev.litetv.data.Video
 import dev.litetv.player.PlayerActivity
@@ -72,6 +76,14 @@ class DetailsActivity : ComponentActivity() {
             Store.setLater(v.toCard(), !Store.isLater(url))
             updateLater()
         }
+        findViewById<View>(R.id.add_playlist).setOnClickListener {
+            val v = video ?: return@setOnClickListener
+            Nav.addToPlaylist(this, v.toCard())
+        }
+        findViewById<View>(R.id.comments).apply {
+            visibility = if (Store.kids) View.GONE else View.VISIBLE
+            setOnClickListener { CommentsDialog.show(this@DetailsActivity, url) }
+        }
         findViewById<View>(R.id.go_channel).setOnClickListener {
             val v = video ?: return@setOnClickListener
             v.uploaderUrl?.let { startActivity(ChannelActivity.intent(this, it, v.uploader)) }
@@ -125,13 +137,29 @@ class DetailsActivity : ComponentActivity() {
                     if (v.fallback != null) "plays in 360p (YouTube limit)" else null,
                 ).joinToString(" • ")
                 description.text = v.description
-                val rel = v.related.filter { !(Store.hideShorts && it.short) }
-                relatedAdapter?.submit(rel)
-                relatedLabel.visibility = if (rel.isEmpty()) View.GONE else View.VISIBLE
+                val rel = v.related.visible().kidsSafe()
+                showRelated(rel)
+                if (rel.isEmpty() && !v.live) launch {
+                    // YouTube sent no related videos: show similar ones instead.
+                    showRelated(runCatching { Repo.similarTo(v.url, v.title, v.uploader) }.getOrDefault(emptyList()))
+                }
+                if (!v.live) launch {
+                    val votes = Dislikes.get(v.id) ?: return@launch
+                    stats.text = listOfNotNull(
+                        stats.text.toString().ifEmpty { null },
+                        "👎 " + Fmt.count(votes.dislikes),
+                    ).joinToString(" • ")
+                }
+                if (Store.deArrow) launch { DeArrow.get(v.id)?.title?.let { title.text = it } }
             }.onFailure {
                 stats.text = Repo.friendlyError(it)
             }
         }
+    }
+
+    private fun showRelated(rel: List<dev.litetv.data.Card>) {
+        relatedAdapter?.submit(rel)
+        relatedLabel.visibility = if (rel.isEmpty()) View.GONE else View.VISIBLE
     }
 
     companion object {

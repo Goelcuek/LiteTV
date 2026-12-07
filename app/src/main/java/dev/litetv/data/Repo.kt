@@ -42,7 +42,33 @@ object Repo {
         "trending_podcasts_episodes" to "Podcasts",
     )
 
-    fun List<Card>.visible(): List<Card> = if (Store.hideShorts) filterNot { it.short } else this
+    /**
+     * Applies the user's filters: hide Shorts, never-recommend channels, watched videos and
+     * (kids profiles) anything outside the subscribed channels.
+     */
+    fun List<Card>.visible(blocked: Boolean = true, watched: Boolean = true): List<Card> {
+        val hideShorts = Store.hideShorts
+        val blockedSet = if (blocked) Store.blockedUrls() else emptySet()
+        val watchedSet = if (watched && Store.hideWatched) Store.watched() else emptySet()
+        if (!hideShorts && blockedSet.isEmpty() && watchedSet.isEmpty()) return this
+        return filter { c ->
+            !(hideShorts && c.short) &&
+                (c.channelUrl == null || c.channelUrl !in blockedSet) &&
+                c.url !in watchedSet
+        }
+    }
+
+    /** Kids profiles only get videos from channels the parent subscribed to. */
+    fun List<Card>.kidsSafe(): List<Card> {
+        if (!Store.kids) return this
+        val allowed = Store.subscriptions().map { it.url }.toHashSet()
+        return filter { it.channelUrl != null && it.channelUrl in allowed }
+    }
+
+    fun clearCaches() {
+        synchronized(videoCache) { videoCache.clear() }
+        feedCache = null
+    }
 
     suspend fun kiosk(id: String): List<Card> = withContext(Dispatchers.IO) {
         val ex = yt.kioskList.getExtractorById(id, null)
@@ -130,19 +156,24 @@ object Repo {
 
         protected fun reset() { started = false; next = null }
 
+        /** Recommendation-like lists hide blocked channels; a channel's own page doesn't. */
+        protected open val hideBlocked = false
+
         suspend fun load(): List<Card> = withContext(Dispatchers.IO) {
             val items = if (!started) first().also { started = true }
             else next?.let { more(it) } ?: emptyList()
-            items.mapNotNull { it.toCard() }.visible()
+            items.mapNotNull { it.toCard() }.visible(blocked = hideBlocked, watched = false)
         }
 
         protected abstract fun first(): List<InfoItem>
         protected abstract fun more(page: Page): List<InfoItem>
     }
 
-    class SearchFeed(query: String) : Feed() {
+    /** [type] is one of YoutubeSearchQueryHandlerFactory.ALL / VIDEOS / CHANNELS / PLAYLISTS. */
+    class SearchFeed(query: String, type: String = YoutubeSearchQueryHandlerFactory.ALL) : Feed() {
         private val handler = ServiceList.YouTube.searchQHFactory
-            .fromQuery(query, listOf(YoutubeSearchQueryHandlerFactory.ALL), "")
+            .fromQuery(query, listOf(type), "")
+        override val hideBlocked = true
 
         override fun first(): List<InfoItem> {
             val info = SearchInfo.getInfo(ServiceList.YouTube, handler)
@@ -267,13 +298,35 @@ object Repo {
             added = false
             for (g in groups) if (g.isNotEmpty()) { out += g.removeAt(0); added = true }
         }
-        return out.visible()
+        return out.visible().kidsSafe()
     }
 
     /**
      * "For you" when YouTube gives us no related videos: search for videos like the last
      * few things you watched (one search per video, in parallel) and interleave the results.
      */
+    /** Search query that finds videos like this one: channel name + the title's main topic. */
+    private fun similarQuery(title: String, channelName: String?): String {
+        // Titles like "Race Highlights | 2026 Abu Dhabi Grand Prix": the part before
+        // the first separator is usually the topic; add the channel to stay on-topic.
+        val topic = title.split('|', '–', '—', '#').map { it.trim() }.firstOrNull { it.length >= 6 } ?: title
+        return listOfNotNull(channelName?.takeIf { it.isNotBlank() }, topic.take(60)).joinToString(" ")
+    }
+
+    /**
+     * Videos similar to one video, for "up next" and the details page when YouTube sends no
+     * related videos.
+     */
+    suspend fun similarTo(url: String, title: String, channelName: String?): List<Card> {
+        val watched = Store.history().map { it.url }.toHashSet()
+        return runCatching { SearchFeed(similarQuery(title, channelName), YoutubeSearchQueryHandlerFactory.VIDEOS).load() }
+            .getOrDefault(emptyList())
+            .filter { it.type == Card.VIDEO && !it.live && it.url != url && it.url !in watched }
+            .visible()
+            .kidsSafe()
+            .take(20)
+    }
+
     suspend fun forYouFromSearch(): List<Card> {
         val history = Store.history().filter { it.type == Card.VIDEO }
         if (history.isEmpty()) return emptyList()
@@ -282,12 +335,7 @@ object Repo {
         val groups = coroutineScope {
             seeds.map { seed ->
                 async {
-                    // Titles like "Race Highlights | 2026 Abu Dhabi Grand Prix": the part before
-                    // the first separator is usually the topic; add the channel to stay on-topic.
-                    val topic = seed.title.split('|', '–', '—', '#').map { it.trim() }
-                        .firstOrNull { it.length >= 6 } ?: seed.title
-                    val q = listOfNotNull(seed.channelName?.takeIf { it.isNotBlank() }, topic.take(60)).joinToString(" ")
-                    runCatching { SearchFeed(q).load() }.getOrDefault(emptyList())
+                    runCatching { SearchFeed(similarQuery(seed.title, seed.channelName)).load() }.getOrDefault(emptyList())
                         .filter { it.type == Card.VIDEO && !it.live && it.url !in watched }
                         .take(12)
                         .map { it.copy(note = "Because you watched ${seed.title}") }
@@ -307,7 +355,50 @@ object Repo {
                 }
             }
         }
-        return out.visible()
+        return out.visible().kidsSafe()
+    }
+
+    // ---- Comments ----
+
+    class Comment(val author: String, val text: CharSequence, val likes: Int, val date: String?, val pinned: Boolean, val hearted: Boolean, val replies: Int)
+
+    /** Paged comments of a video. */
+    class Comments(private val url: String) {
+        private var info: org.schabi.newpipe.extractor.comments.CommentsInfo? = null
+        private var next: Page? = null
+        var disabled = false
+            private set
+        var total = -1
+            private set
+        val hasMore get() = info == null || Page.isValid(next)
+
+        @Suppress("DEPRECATION")
+        private fun map(items: List<org.schabi.newpipe.extractor.comments.CommentsInfoItem>) = items.map { c ->
+            val d = c.commentText
+            val text: CharSequence = when {
+                d == null -> ""
+                d.type() == org.schabi.newpipe.extractor.stream.Description.Type.HTML -> android.text.Html.fromHtml(d.content()).toString().trim()
+                else -> d.content()
+            }
+            Comment(c.uploaderName ?: "", text, c.likeCount, c.textualUploadDate, c.isPinned, c.isHeartedByUploader, c.replyCount)
+        }
+
+        suspend fun load(): List<Comment> = withContext(Dispatchers.IO) {
+            val i = info
+            if (i == null) {
+                val ni = org.schabi.newpipe.extractor.comments.CommentsInfo.getInfo(yt, url)
+                info = ni
+                next = ni.nextPage
+                disabled = ni.isCommentsDisabled
+                total = ni.commentsCount
+                map(ni.relatedItems)
+            } else {
+                val p = next ?: return@withContext emptyList()
+                val page = org.schabi.newpipe.extractor.comments.CommentsInfo.getMoreItems(yt, url, p)
+                next = page.nextPage
+                map(page.items)
+            }
+        }
     }
 
     /** Latest uploads from the (non-subscribed) channels you watch the most. */
@@ -321,6 +412,6 @@ object Repo {
             .take(4).map { it.key }
         if (top.isEmpty()) return emptyList()
         val watched = Store.history().map { it.url }.toHashSet()
-        return latestFrom(top, perChannel = 8).filter { it.url !in watched }.take(30).visible()
+        return latestFrom(top, perChannel = 8).filter { it.url !in watched }.take(30).visible().kidsSafe()
     }
 }

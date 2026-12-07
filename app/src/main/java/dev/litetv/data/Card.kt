@@ -25,12 +25,18 @@ data class Card(
     val short: Boolean = false,
     /** Why this card is shown, e.g. "Because you watched …". */
     val note: String = "",
+    /** View count, -1 if unknown (used for sorting search results). */
+    val views: Long = -1,
 ) {
+    /** The 11-character YouTube video id, if this is a video. */
+    val videoId: String?
+        get() = if (type != VIDEO) null else ID_RE.find(url)?.groupValues?.get(1)
+
     fun toJson(): JSONObject = JSONObject()
         .put("type", type).put("url", url).put("title", title).put("sub", subtitle)
         .put("thumb", thumb ?: "").put("dur", duration).put("curl", channelUrl ?: "")
         .put("cname", channelName ?: "").put("time", time).put("live", live)
-        .put("pos", positionMs).put("short", short).put("note", note)
+        .put("pos", positionMs).put("short", short).put("note", note).put("views", views)
 
     companion object {
         const val VIDEO = 0
@@ -51,7 +57,10 @@ data class Card(
             positionMs = o.optLong("pos"),
             short = o.optBoolean("short"),
             note = o.optString("note"),
+            views = o.optLong("views", -1),
         )
+
+        private val ID_RE = Regex("(?:[?&]v=|/shorts/|/live/|youtu\\.be/|/embed/)([\\w-]{11})")
     }
 }
 
@@ -81,6 +90,7 @@ fun InfoItem.toCard(): Card? = when (this) {
             time = runCatching { uploadDate?.instant?.toEpochMilli() ?: 0L }.getOrDefault(0L),
             live = live,
             short = isShortFormContent || url.contains("/shorts/"),
+            views = viewCount,
         )
     }
     is ChannelInfoItem -> Card(

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -26,7 +27,15 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TimeBar
+import coil.imageLoader
+import coil.request.ImageRequest
+import dev.litetv.data.Chapter
+import dev.litetv.data.Fmt
+import dev.litetv.data.Repo.kidsSafe
+import dev.litetv.data.Repo.visible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dev.litetv.R
@@ -58,6 +67,13 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var upNext: View
     private lateinit var upNextTitle: TextView
     private lateinit var upNextAdapter: CardAdapter
+    private lateinit var chapterText: TextView
+    private lateinit var dim: View
+    private lateinit var preview: SeekPreview
+    private var timeBar: DefaultTimeBar? = null
+
+    /** Videos to offer when this one ends (YouTube's related videos, or similar ones we found). */
+    private var related: List<Card> = emptyList()
 
     private var player: ExoPlayer? = null
     private var video: Video? = null
@@ -84,8 +100,19 @@ class PlayerActivity : ComponentActivity() {
         setContentView(R.layout.activity_player)
         playerView = findViewById(R.id.player)
         // Seeking on the focused progress bar uses the same step as left/right.
-        playerView.findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)
-            ?.setKeyTimeIncrement(Store.seekStep * 1000L)
+        timeBar = playerView.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)
+        timeBar?.setKeyTimeIncrement(Store.seekStep * 1000L)
+        timeBar?.addListener(object : TimeBar.OnScrubListener {
+            override fun onScrubStart(tb: TimeBar, position: Long) = showPreview(position, 0)
+            override fun onScrubMove(tb: TimeBar, position: Long) = showPreview(position, 0)
+            override fun onScrubStop(tb: TimeBar, position: Long, canceled: Boolean) = preview.hide()
+        })
+        chapterText = findViewById(R.id.chapter)
+        dim = findViewById(R.id.dim)
+        preview = SeekPreview(
+            findViewById(R.id.preview_box), findViewById<ImageView>(R.id.preview_image),
+            findViewById(R.id.preview_time), findViewById(R.id.preview_chapter), lifecycleScope
+        )
         loading = findViewById(R.id.loading)
         errorBox = findViewById(R.id.error_box)
         errorText = findViewById(R.id.error)
@@ -102,6 +129,8 @@ class PlayerActivity : ComponentActivity() {
         playerView.setControllerShowTimeoutMs(4000)
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
             topBar.visibility = v
+            handler.removeCallbacks(chapterTick)
+            if (v == View.VISIBLE) chapterTick.run()
         })
 
         findViewById<View>(R.id.btn_quality).setOnClickListener { showQualityDialog() }
@@ -152,6 +181,10 @@ class PlayerActivity : ComponentActivity() {
         segments = emptyList()
         lastSkippedEnd = -1
         audioTrackId = null
+        related = emptyList()
+        preview.setFrames(emptyList())
+        playerView.setExtraAdGroupMarkers(null, null)
+        chapterText.visibility = View.GONE
         pendingSeekMs = Store.resumePosition(u)
         titleText.text = title ?: ""
         hideUpNext()
@@ -178,6 +211,7 @@ class PlayerActivity : ComponentActivity() {
         super.onDestroy()
         loadJob?.cancel()
         handler.removeCallbacksAndMessages(null)
+        preview.release()
         releasePlayer()
     }
 
@@ -237,6 +271,7 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            scheduleDim()
             if (isPlaying) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 handler.removeCallbacks(sponsorTick)
@@ -277,7 +312,24 @@ class PlayerActivity : ComponentActivity() {
                 if (subtitle == null || v.subtitles.none { it.url == subtitle?.url }) subtitle = autoSubtitle(v)
                 updateCaptionsLabel()
                 if (v.fallback != null) toast("Limited by YouTube: playing this video in basic quality (360p)")
-                Store.addRelated(v.title, v.related)
+                // Speed remembered for this channel (if any).
+                speed = Store.speedFor(v.uploaderUrl) ?: 1f
+                player?.setPlaybackSpeed(speed)
+                setUpChapters(v)
+                preview.setFrames(v.frames)
+                if (Store.audioOnly) loadArtwork(v)
+                related = v.related.filter { it.type == Card.VIDEO && !it.live }.visible().kidsSafe()
+                Store.addRelated(v.title, related)
+                if (related.isEmpty() && !v.live) {
+                    // YouTube sent no related videos: find similar ones for "up next".
+                    launch {
+                        val found = runCatching { Repo.similarTo(v.url, v.title, v.uploader) }.getOrDefault(emptyList())
+                        if (video === v) {
+                            related = found
+                            Store.addRelated(v.title, found)
+                        }
+                    }
+                }
                 if (Store.sponsorBlock && !v.live) {
                     launch { segments = SponsorBlock.segments(v.id); if (player?.isPlaying == true) handler.post(sponsorTick) }
                 }
@@ -311,6 +363,9 @@ class PlayerActivity : ComponentActivity() {
                 val opts = MediaBuilder.Options(Store.maxHeight, Store.codec, audioTrackId, subtitle, mode)
                 val source = withContext(Dispatchers.IO) { MediaBuilder.build(v, opts) }
                 val p = player ?: return@launch
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, Store.audioOnly)
+                    .build()
                 subtitle?.let {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                         .setPreferredTextLanguage(it.lang)
@@ -360,9 +415,13 @@ class PlayerActivity : ComponentActivity() {
     private fun onEnded() {
         pendingSeekMs = 0
         saveProgress(finished = true)
-        val v = video
+        if (sleepAfterVideo) {
+            sleepAfterVideo = false
+            toast("Sleep timer: stopped at the end of the video")
+            finish()
+            return
+        }
         val inQueue = queueIndex + 1 < queue.size
-        val related = v?.related.orEmpty().filter { it.type == Card.VIDEO && !it.live }
         when {
             inQueue -> { nextUrl = queue[queueIndex + 1]; nextTitle = null }
             related.isNotEmpty() -> { nextUrl = related.first().url; nextTitle = related.first().title }
@@ -415,6 +474,7 @@ class PlayerActivity : ComponentActivity() {
         val v = video ?: return
         val pos = if (finished) 0 else player?.currentPosition ?: pendingSeekMs
         val card = v.toCard(pos)
+        if (finished || (v.duration > 0 && pos > v.duration * 900)) Store.setWatched(v.url, true)
         Store.addHistory(card)
         val ctx = applicationContext
         Thread { TvHome.updateWatchNext(ctx, card, if (finished) 0 else pos) }.start()
@@ -436,6 +496,9 @@ class PlayerActivity : ComponentActivity() {
         val items = mutableListOf("Quality", "Playback speed (${speed}x)")
         if (v?.subtitles?.isNotEmpty() == true) items += "Captions"
         if ((v?.audioChoices?.size ?: 0) > 1) items += "Audio language"
+        if (v?.chapters?.isNotEmpty() == true) items += "Chapters"
+        items += "Audio only: " + if (Store.audioOnly) "On" else "Off"
+        items += "Sleep timer: " + sleepLabel()
         items += "SponsorBlock: " + if (Store.sponsorBlock) "On" else "Off"
         AlertDialog.Builder(this).setTitle("Options").setItems(items.toTypedArray()) { _, w ->
             when {
@@ -443,6 +506,9 @@ class PlayerActivity : ComponentActivity() {
                 items[w].startsWith("Playback speed") -> showSpeedDialog()
                 items[w] == "Captions" -> showCaptionsDialog()
                 items[w] == "Audio language" -> showAudioDialog()
+                items[w] == "Chapters" -> showChaptersDialog()
+                items[w].startsWith("Audio only") -> toggleAudioOnly()
+                items[w].startsWith("Sleep timer") -> showSleepDialog()
                 items[w].startsWith("SponsorBlock") -> {
                     Store.sponsorBlock = !Store.sponsorBlock
                     if (!Store.sponsorBlock) segments = emptyList()
@@ -460,6 +526,12 @@ class PlayerActivity : ComponentActivity() {
                 speed = speeds[w]
                 player?.setPlaybackSpeed(speed)
                 d.dismiss()
+                val ch = video?.uploaderUrl
+                if (ch != null) {
+                    Store.setSpeedFor(ch, speed)
+                    val name = video?.uploader?.ifBlank { null } ?: "this channel"
+                    toast(if (speed == 1f) "Normal speed for $name" else "${labels[w]} will be used for $name")
+                }
             }.show()
     }
 
@@ -521,12 +593,153 @@ class PlayerActivity : ComponentActivity() {
             .show()
     }
 
+    // ---------------------------------------------------------------- chapters
+
+    private fun chapters(): List<Chapter> = video?.chapters.orEmpty()
+
+    private fun chapterAt(posMs: Long): Chapter? = chapters().lastOrNull { it.startMs <= posMs }
+
+    private fun setUpChapters(v: Video) {
+        val starts = v.chapters.map { it.startMs }.filter { it > 0 }
+        if (starts.isEmpty()) {
+            playerView.setExtraAdGroupMarkers(null, null)
+            chapterText.visibility = View.GONE
+        } else {
+            // Chapter starts are drawn as markers on the progress bar.
+            playerView.setExtraAdGroupMarkers(starts.toLongArray(), BooleanArray(starts.size))
+        }
+    }
+
+    private val chapterTick = object : Runnable {
+        override fun run() {
+            val c = player?.let { chapterAt(it.currentPosition) }
+            chapterText.text = c?.title ?: ""
+            chapterText.visibility = if (c == null || c.title.isEmpty()) View.GONE else View.VISIBLE
+            if (playerView.isControllerFullyVisible) handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun jumpChapter(dir: Int) {
+        val p = player ?: return
+        val list = chapters()
+        val pos = p.currentPosition
+        val cur = list.indexOfLast { it.startMs <= pos }.coerceAtLeast(0)
+        val target = if (dir > 0) list.getOrNull(cur + 1) ?: return
+        else {
+            // Like a CD player: back goes to the start of this chapter, unless we're at its start.
+            if (pos - list[cur].startMs > 3000) list[cur] else list.getOrNull(cur - 1) ?: list[0]
+        }
+        p.seekTo(target.startMs)
+        playerView.showController()
+        showPreview(target.startMs, 1500)
+    }
+
+    private fun showChaptersDialog() {
+        val list = chapters()
+        if (list.isEmpty()) return
+        val cur = player?.let { p -> list.indexOfLast { it.startMs <= p.currentPosition } } ?: -1
+        val labels = list.map { Fmt.duration(it.startMs / 1000).ifEmpty { "0:00" } + "   " + it.title }
+        AlertDialog.Builder(this).setTitle("Chapters")
+            .setSingleChoiceItems(labels.toTypedArray(), cur) { d, w ->
+                d.dismiss()
+                player?.seekTo(list[w].startMs)
+                playerView.showController()
+            }.show()
+    }
+
+    private fun showPreview(posMs: Long, hideAfterMs: Long) {
+        val d = player?.duration?.takeIf { it > 0 } ?: video?.duration?.times(1000) ?: 0L
+        preview.show(posMs, d, timeBar, chapterAt(posMs)?.title, hideAfterMs)
+    }
+
+    // ---------------------------------------------------------------- audio only
+
+    private fun toggleAudioOnly() {
+        Store.audioOnly = !Store.audioOnly
+        val p = player
+        if (p != null) {
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, Store.audioOnly).build()
+        }
+        if (Store.audioOnly) video?.let { loadArtwork(it) } else playerView.defaultArtwork = null
+        toast(if (Store.audioOnly) "Audio only: uses much less data" else "Video on")
+        scheduleDim()
+    }
+
+    /** Shows the thumbnail while only the sound plays. */
+    private fun loadArtwork(v: Video) {
+        val url = v.bigThumb ?: v.thumb ?: return
+        lifecycleScope.launch {
+            val d = imageLoader.execute(ImageRequest.Builder(this@PlayerActivity).data(url).build()).drawable
+            if (video === v) playerView.defaultArtwork = d
+        }
+    }
+
+    private val dimRunnable = Runnable {
+        if (Store.audioOnly && player?.isPlaying == true && upNext.visibility != View.VISIBLE) {
+            playerView.hideController()
+            dim.visibility = View.VISIBLE
+        }
+    }
+
+    private fun scheduleDim() {
+        handler.removeCallbacks(dimRunnable)
+        if (Store.audioOnly) handler.postDelayed(dimRunnable, 30_000)
+    }
+
+    // ---------------------------------------------------------------- sleep timer
+
+    private val sleepRunnable = Runnable {
+        sleepAt = 0
+        player?.pause()
+        toast("Sleep timer: paused")
+    }
+
+    private fun sleepLabel(): String = when {
+        sleepAfterVideo -> "end of video"
+        sleepAt > 0 -> "${((sleepAt - SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)} min left"
+        else -> "Off"
+    }
+
+    private fun armSleep() {
+        handler.removeCallbacks(sleepRunnable)
+        val left = sleepAt - SystemClock.elapsedRealtime()
+        if (sleepAt > 0) handler.postDelayed(sleepRunnable, left.coerceAtLeast(0))
+    }
+
+    private fun showSleepDialog() {
+        val mins = listOf(0, 15, 30, 45, 60, 90, 120)
+        val labels = mins.map { if (it == 0) "Off" else "$it minutes" } + "End of this video"
+        AlertDialog.Builder(this).setTitle("Sleep timer").setItems(labels.toTypedArray()) { _, w ->
+            sleepAfterVideo = w == mins.size
+            sleepAt = if (w in 1 until mins.size) SystemClock.elapsedRealtime() + mins[w] * 60_000L else 0
+            armSleep()
+            toast(if (w == 0) "Sleep timer off" else "Sleep timer: ${labels[w].lowercase()}")
+        }.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        armSleep()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(sleepRunnable)
+    }
+
     // ---------------------------------------------------------------- keys
 
     private var lastSeekAt = 0L
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val p = player
+        // Audio-only dimmed screen: the first key just wakes it up.
+        if (dim.visibility == View.VISIBLE) {
+            if (event.action == KeyEvent.ACTION_UP) { dim.visibility = View.GONE; scheduleDim() }
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) scheduleDim()
         if (upNext.visibility == View.VISIBLE && event.action == KeyEvent.ACTION_DOWN &&
             event.keyCode != KeyEvent.KEYCODE_DPAD_CENTER && event.keyCode != KeyEvent.KEYCODE_ENTER
         ) {
@@ -541,6 +754,12 @@ class PlayerActivity : ComponentActivity() {
                     showOptions(); return true
                 }
                 KeyEvent.KEYCODE_CAPTIONS -> { showCaptionsDialog(); return true }
+                // Chapters: channel up/down and next/previous keys jump between them; Up opens the list.
+                KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> if (chapters().isNotEmpty()) { jumpChapter(+1); return true }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (chapters().isNotEmpty()) { jumpChapter(-1); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> if (!playerView.isControllerFullyVisible && chapters().isNotEmpty()) {
+                    showChaptersDialog(); return true
+                }
                 // Left/right skip by the step from Settings while the controls are hidden, and keep
                 // skipping on repeated presses (the controls popping up doesn't steal the keys).
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -549,6 +768,7 @@ class PlayerActivity : ComponentActivity() {
                         if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) p.seekBack() else p.seekForward()
                         lastSeekAt = now
                         playerView.showController()
+                        showPreview(p.currentPosition, 1500)
                         return true
                     }
                 }
@@ -563,6 +783,10 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Sleep timer survives moving to the next video (elapsedRealtime deadline, 0 = off). */
+        private var sleepAt = 0L
+        private var sleepAfterVideo = false
+
         private const val EXTRA_URL = "url"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_QUEUE = "queue"
