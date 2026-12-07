@@ -4,11 +4,12 @@ import org.json.JSONObject
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.util.Locale
 
-/** A single tile on screen: a video or a channel. Deliberately flat & tiny. */
+/** A single tile on screen: a video, channel or playlist. Deliberately flat & tiny. */
 data class Card(
     val type: Int,
     val url: String,
@@ -21,16 +22,20 @@ data class Card(
     val time: Long = 0,
     val live: Boolean = false,
     val positionMs: Long = 0,
+    val short: Boolean = false,
+    /** Why this card is shown, e.g. "Because you watched …". */
+    val note: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("type", type).put("url", url).put("title", title).put("sub", subtitle)
         .put("thumb", thumb ?: "").put("dur", duration).put("curl", channelUrl ?: "")
         .put("cname", channelName ?: "").put("time", time).put("live", live)
-        .put("pos", positionMs)
+        .put("pos", positionMs).put("short", short).put("note", note)
 
     companion object {
         const val VIDEO = 0
         const val CHANNEL = 1
+        const val PLAYLIST = 2
 
         fun fromJson(o: JSONObject) = Card(
             type = o.optInt("type"),
@@ -44,11 +49,13 @@ data class Card(
             time = o.optLong("time"),
             live = o.optBoolean("live"),
             positionMs = o.optLong("pos"),
+            short = o.optBoolean("short"),
+            note = o.optString("note"),
         )
     }
 }
 
-/** Picks the smallest image that is still sharp enough for a TV card (decoding less = less RAM). */
+/** Picks the smallest image that is still sharp enough (decoding less = less RAM). */
 fun List<Image>.pick(minHeight: Int = 180): String? {
     if (isEmpty()) return null
     val known = filter { it.height > 0 }.sortedBy { it.height }
@@ -73,6 +80,7 @@ fun InfoItem.toCard(): Card? = when (this) {
             channelName = uploaderName,
             time = runCatching { uploadDate?.instant?.toEpochMilli() ?: 0L }.getOrDefault(0L),
             live = live,
+            short = isShortFormContent || url.contains("/shorts/"),
         )
     }
     is ChannelInfoItem -> Card(
@@ -83,6 +91,18 @@ fun InfoItem.toCard(): Card? = when (this) {
         thumb = thumbnails.pick(88),
         channelUrl = url,
         channelName = name,
+    )
+    is PlaylistInfoItem -> Card(
+        type = Card.PLAYLIST,
+        url = url,
+        title = name ?: "",
+        subtitle = listOfNotNull(
+            uploaderName?.takeIf { it.isNotBlank() },
+            streamCount.takeIf { it >= 0 }?.let { "$it videos" },
+        ).joinToString(" • ").ifEmpty { "Playlist" },
+        thumb = thumbnails.pick(),
+        channelUrl = uploaderUrl,
+        channelName = uploaderName,
     )
     else -> null
 }

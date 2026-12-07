@@ -1,39 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="horizontal">
+    android:layout_height="match_parent">
 
-    <LinearLayout
-        android:layout_width="180dp"
-        android:layout_height="match_parent"
-        android:background="#141414"
-        android:orientation="vertical"
-        android:paddingStart="12dp"
-        android:paddingTop="32dp"
-        android:paddingEnd="12dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="20dp"
-            android:layout_marginBottom="28dp"
-            android:text="@string/app_name"
-            android:textColor="@color/accent"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <TextView android:id="@+id/nav_search" style="@style/NavItem" android:text="Search" />
-        <TextView android:id="@+id/nav_home" style="@style/NavItem" android:text="Home" />
-        <TextView android:id="@+id/nav_subs" style="@style/NavItem" android:text="Subscriptions" />
-        <TextView android:id="@+id/nav_history" style="@style/NavItem" android:text="History" />
-        <TextView android:id="@+id/nav_settings" style="@style/NavItem" android:text="Settings" />
-    </LinearLayout>
-
+    <!-- Content sits right of the collapsed (72dp) menu; the expanded menu overlays it. -->
     <FrameLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_weight="1">
+        android:layout_marginStart="72dp">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/list"
@@ -43,7 +17,7 @@
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
             android:paddingStart="16dp"
-            android:paddingTop="24dp"
+            android:paddingTop="20dp"
             android:paddingEnd="24dp"
             android:paddingBottom="48dp" />
 
@@ -66,4 +40,35 @@
             android:textSize="18sp"
             android:visibility="gone" />
     </FrameLayout>
-</LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/nav"
+        android:layout_width="220dp"
+        android:layout_height="match_parent"
+        android:background="@drawable/nav_panel_bg"
+        android:elevation="12dp"
+        android:orientation="vertical"
+        android:paddingTop="28dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginBottom="20dp"
+            android:drawableStart="@drawable/ic_logo"
+            android:drawablePadding="26dp"
+            android:gravity="center_vertical"
+            android:paddingStart="24dp"
+            android:singleLine="true"
+            android:text="@string/app_name"
+            android:textColor="@color/accent"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView android:id="@+id/nav_search" style="@style/NavItem" android:drawableStart="@drawable/ic_search" android:text="Search" />
+        <TextView android:id="@+id/nav_home" style="@style/NavItem" android:drawableStart="@drawable/ic_home" android:text="Home" />
+        <TextView android:id="@+id/nav_subs" style="@style/NavItem" android:drawableStart="@drawable/ic_subs" android:text="Subscriptions" />
+        <TextView android:id="@+id/nav_later" style="@style/NavItem" android:drawableStart="@drawable/ic_later" android:text="Watch later" />
+        <TextView android:id="@+id/nav_history" style="@style/NavItem" android:drawableStart="@drawable/ic_history" android:text="History" />
+        <TextView android:id="@+id/nav_settings" style="@style/NavItem" android:drawableStart="@drawable/ic_settings" android:text="Settings" />
+    </LinearLayout>
+</FrameLayout>

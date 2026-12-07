@@ -10,6 +10,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import dev.litetv.net.Http
+import dev.litetv.net.KidsFallback
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -82,8 +83,11 @@ class YtDataSource private constructor(
             )
         }
 
-        val ua = if (YoutubeParsingHelper.isVisionOsStreamingUrl(url))
-            YoutubeParsingHelper.getVisionOsUserAgent(null) else Http.USER_AGENT
+        val ua = when {
+            YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> YoutubeParsingHelper.getVisionOsUserAgent(null)
+            KidsFallback.isAndroidStreamingUrl(url) -> KidsFallback.userAgent()
+            else -> Http.USER_AGENT
+        }
         rb.header("User-Agent", ua)
         if (YoutubeParsingHelper.isWebStreamingUrl(url)) {
             rb.header("Origin", "https://www.youtube.com")

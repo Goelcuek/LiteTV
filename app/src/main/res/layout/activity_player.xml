@@ -34,17 +34,11 @@
             android:textColor="#FFFFFF"
             android:textSize="20sp" />
 
-        <TextView
-            android:id="@+id/btn_channel"
-            style="@style/Pill"
-            android:layout_marginStart="12dp"
-            android:text="Channel" />
-
-        <TextView
-            android:id="@+id/btn_quality"
-            style="@style/Pill"
-            android:layout_marginStart="12dp"
-            android:text="Quality" />
+        <TextView android:id="@+id/btn_channel" style="@style/Pill" android:layout_marginStart="10dp" android:text="Channel" />
+        <TextView android:id="@+id/btn_captions" style="@style/Pill" android:layout_marginStart="10dp" android:text="CC" android:visibility="gone" />
+        <TextView android:id="@+id/btn_audio" style="@style/Pill" android:layout_marginStart="10dp" android:text="Audio" android:visibility="gone" />
+        <TextView android:id="@+id/btn_speed" style="@style/Pill" android:layout_marginStart="10dp" android:text="Speed" />
+        <TextView android:id="@+id/btn_quality" style="@style/Pill" android:layout_marginStart="10dp" android:text="Quality" />
     </LinearLayout>
 
     <ProgressBar
@@ -54,14 +48,77 @@
         android:layout_gravity="center"
         android:indeterminateTint="@color/accent" />
 
-    <TextView
-        android:id="@+id/error"
+    <!-- Up next: shown when a video ends -->
+    <LinearLayout
+        android:id="@+id/up_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#E6000000"
+        android:orientation="vertical"
+        android:paddingStart="32dp"
+        android:paddingTop="20dp"
+        android:paddingEnd="32dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/up_next_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp" />
+
+            <TextView android:id="@+id/btn_play_next" style="@style/Pill" android:layout_marginStart="10dp" android:text="Play now" />
+            <TextView android:id="@+id/btn_cancel_next" style="@style/Pill" android:layout_marginStart="10dp" android:text="Cancel" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/up_next_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:clipChildren="false"
+            android:clipToPadding="false" />
+    </LinearLayout>
+
+    <!-- Error with retry -->
+    <LinearLayout
+        android:id="@+id/error_box"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center"
+        android:orientation="vertical"
         android:padding="32dp"
-        android:textColor="#FFFFFF"
-        android:textSize="18sp"
-        android:visibility="gone" />
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/error"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxWidth="640dp"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/btn_retry" style="@style/Pill" android:text="Try again" />
+            <TextView android:id="@+id/btn_back" style="@style/Pill" android:layout_marginStart="12dp" android:text="Back" />
+        </LinearLayout>
+    </LinearLayout>
 </FrameLayout>

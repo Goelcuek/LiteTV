@@ -1,5 +1,6 @@
 package dev.litetv.data
 
+import dev.litetv.net.KidsFallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -13,11 +14,20 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.exceptions.AccountTerminatedException
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
+import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
+import org.schabi.newpipe.extractor.exceptions.PaidContentException
+import org.schabi.newpipe.extractor.exceptions.PrivateContentException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
+import org.schabi.newpipe.extractor.exceptions.YoutubeMusicPremiumContentException
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
-import org.schabi.newpipe.extractor.stream.StreamInfo
 
 /** All network access to YouTube goes through here; every call runs on Dispatchers.IO. */
 object Repo {
@@ -32,26 +42,98 @@ object Repo {
         "trending_podcasts_episodes" to "Podcasts",
     )
 
+    fun List<Card>.visible(): List<Card> = if (Store.hideShorts) filterNot { it.short } else this
+
     suspend fun kiosk(id: String): List<Card> = withContext(Dispatchers.IO) {
         val ex = yt.kioskList.getExtractorById(id, null)
         ex.fetchPage()
-        KioskInfo.getInfo(ex).relatedItems.mapNotNull { it.toCard() }
+        KioskInfo.getInfo(ex).relatedItems.mapNotNull { it.toCard() }.visible()
     }
 
-    suspend fun stream(url: String): StreamInfo = withContext(Dispatchers.IO) {
-        StreamInfo.getInfo(yt, url)
+    // ---- Videos (with a tiny cache so details -> player doesn't fetch twice) ----
+
+    private val videoCache = object : LinkedHashMap<String, Pair<Long, Video>>(8, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, Video>>) = size > 4
     }
 
-    /** A paged list (search results, channel uploads). Not thread-safe; use from one coroutine. */
+    suspend fun video(url: String, force: Boolean = false): Video = withContext(Dispatchers.IO) {
+        if (!force) synchronized(videoCache) {
+            videoCache[url]?.let { (at, v) -> if (System.currentTimeMillis() - at < 20 * 60_000) return@withContext v }
+        }
+        val v = try {
+            Video.from(org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(yt, url))
+        } catch (e: Exception) {
+            if (!isFallbackCandidate(e)) throw e
+            // e.g. "made for kids" videos: try the Android client (360p muxed streams).
+            try {
+                fallbackVideo(url)
+            } catch (fe: Exception) {
+                throw e
+            }
+        }
+        synchronized(videoCache) { videoCache[url] = System.currentTimeMillis() to v }
+        v
+    }
+
+    private fun isFallbackCandidate(e: Exception): Boolean = when (e) {
+        is AgeRestrictedContentException, is GeographicRestrictionException, is PaidContentException,
+        is PrivateContentException, is SignInConfirmNotBotException, is ReCaptchaException,
+        is AccountTerminatedException, is YoutubeMusicPremiumContentException -> false
+        is ContentNotAvailableException -> true
+        else -> e.message?.contains("UNPLAYABLE", ignoreCase = true) == true
+    }
+
+    private fun fallbackVideo(url: String): Video {
+        val id = yt.streamLHFactory.getId(url)
+        val r = KidsFallback.fetch(id)
+        return Video(
+            url = url, id = id, title = r.title, uploader = r.author,
+            uploaderUrl = r.channelId?.let { "https://www.youtube.com/channel/$it" },
+            uploaderAvatar = null, uploaderSubs = -1,
+            thumb = r.thumb, bigThumb = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+            duration = r.lengthSeconds, views = r.viewCount, likes = -1, date = null,
+            description = r.description, live = r.isLive,
+            related = emptyList(), subtitles = r.subtitles, audioChoices = emptyList(),
+            info = null, fallback = r,
+        )
+    }
+
+    /** Human-readable reason for a failure, shown in the player and on the details page. */
+    fun friendlyError(e: Throwable): String = when (e) {
+        is AgeRestrictedContentException -> "This video is age-restricted and can't be watched without signing in."
+        is GeographicRestrictionException -> "This video isn't available in your country."
+        is PaidContentException -> "This is a paid or members-only video."
+        is PrivateContentException -> "This video is private."
+        is YoutubeMusicPremiumContentException -> "This video needs YouTube Music Premium."
+        is SignInConfirmNotBotException, is ReCaptchaException ->
+            "YouTube is temporarily blocking this network (\"confirm you're not a bot\"). Try again later."
+        is AccountTerminatedException -> "The channel that uploaded this video was terminated."
+        is ContentNotAvailableException ->
+            if (e.message?.contains("UNPLAYABLE", true) == true)
+                "YouTube doesn't let third-party apps play this video (common for 'made for kids' videos), " +
+                    "and the fallback didn't work either.\n\n${e.message}"
+            else "This video isn't available.\n\n${e.message}"
+        else -> e.message ?: e.javaClass.simpleName
+    }
+
+    suspend fun suggestions(q: String): List<String> = withContext(Dispatchers.IO) {
+        runCatching { yt.suggestionExtractor.suggestionList(q) }.getOrDefault(emptyList()).take(8)
+    }
+
+    // ---- Paged lists ----
+
+    /** A paged list (search results, channel tab, playlist). Use from one coroutine at a time. */
     abstract class Feed {
         protected var next: Page? = null
         private var started = false
         val hasMore get() = !started || Page.isValid(next)
 
+        protected fun reset() { started = false; next = null }
+
         suspend fun load(): List<Card> = withContext(Dispatchers.IO) {
             val items = if (!started) first().also { started = true }
             else next?.let { more(it) } ?: emptyList()
-            items.mapNotNull { it.toCard() }
+            items.mapNotNull { it.toCard() }.visible()
         }
 
         protected abstract fun first(): List<InfoItem>
@@ -78,18 +160,34 @@ object Repo {
     class ChannelFeed(private val url: String) : Feed() {
         var header: ChannelInfo? = null
             private set
+        /** Tabs we show, in order: (filter id, label). Known after the first load. */
+        var tabs: List<Pair<String, String>> = emptyList()
+            private set
+        var selected: String = ChannelTabs.VIDEOS
+            private set
+        private var handlers: Map<String, ListLinkHandler> = emptyMap()
         private var tab: ListLinkHandler? = null
 
+        fun select(filter: String) { selected = filter; reset() }
+
         override fun first(): List<InfoItem> {
-            val info = ChannelInfo.getInfo(ServiceList.YouTube, url)
-            header = info
-            val tabs = info.tabs
-            val videos = tabs.firstOrNull { ChannelTabs.VIDEOS in it.contentFilters }
-                ?: tabs.firstOrNull { ChannelTabs.LIVESTREAMS in it.contentFilters }
-                ?: tabs.firstOrNull()
-                ?: return emptyList()
-            tab = videos
-            val tabInfo = ChannelTabInfo.getInfo(ServiceList.YouTube, videos)
+            val info = header ?: ChannelInfo.getInfo(ServiceList.YouTube, url).also { header = it }
+            if (handlers.isEmpty()) {
+                val wanted = listOf(
+                    ChannelTabs.VIDEOS to "Videos",
+                    ChannelTabs.SHORTS to "Shorts",
+                    ChannelTabs.LIVESTREAMS to "Live",
+                    ChannelTabs.PLAYLISTS to "Playlists",
+                ).filter { !(Store.hideShorts && it.first == ChannelTabs.SHORTS) }
+                val map = LinkedHashMap<String, ListLinkHandler>()
+                for ((f, _) in wanted) info.tabs.firstOrNull { f in it.contentFilters }?.let { map[f] = it }
+                handlers = map
+                tabs = wanted.filter { it.first in map }
+                if (selected !in map) selected = tabs.firstOrNull()?.first ?: selected
+            }
+            val h = handlers[selected] ?: info.tabs.firstOrNull() ?: return emptyList()
+            tab = h
+            val tabInfo = ChannelTabInfo.getInfo(ServiceList.YouTube, h)
             next = tabInfo.nextPage
             return tabInfo.relatedItems
         }
@@ -97,6 +195,24 @@ object Repo {
         override fun more(page: Page): List<InfoItem> {
             val t = tab ?: return emptyList()
             val p = ChannelTabInfo.getMoreItems(ServiceList.YouTube, t, page)
+            next = p.nextPage
+            return p.items
+        }
+    }
+
+    class PlaylistFeed(private val url: String) : Feed() {
+        var header: PlaylistInfo? = null
+            private set
+
+        override fun first(): List<InfoItem> {
+            val info = PlaylistInfo.getInfo(ServiceList.YouTube, url)
+            header = info
+            next = info.nextPage
+            return info.relatedItems
+        }
+
+        override fun more(page: Page): List<InfoItem> {
+            val p = PlaylistInfo.getMoreItems(ServiceList.YouTube, url, page)
             next = p.nextPage
             return p.items
         }
@@ -113,23 +229,58 @@ object Repo {
         val cached = feedCache
         if (!force && cached != null && key == feedCacheKey &&
             System.currentTimeMillis() - feedCacheAt < 15 * 60_000
-        ) return cached
+        ) return cached.visible()
 
-        val gate = Semaphore(4) // limit parallel requests: kind to CPU, RAM and YouTube
-        val all = coroutineScope {
-            subs.map { s ->
-                async {
-                    gate.withPermit { runCatching { ChannelFeed(s.url).load().take(15) }.getOrDefault(emptyList()) }
-                }
-            }.awaitAll().flatten()
-        }
-        val result = all.filter { it.type == Card.VIDEO }
-            .distinctBy { it.url }
-            .sortedByDescending { it.time }
-            .take(150)
+        val result = latestFrom(subs.map { it.url }, perChannel = 15).take(150)
         feedCache = result
         feedCacheAt = System.currentTimeMillis()
         feedCacheKey = key
-        return result
+        return result.visible()
+    }
+
+    private suspend fun latestFrom(channelUrls: List<String>, perChannel: Int): List<Card> {
+        val gate = Semaphore(4) // limit parallel requests: kind to CPU, RAM and YouTube
+        val all = coroutineScope {
+            channelUrls.map { u ->
+                async { gate.withPermit { runCatching { ChannelFeed(u).load().take(perChannel) }.getOrDefault(emptyList()) } }
+            }.awaitAll().flatten()
+        }
+        return all.filter { it.type == Card.VIDEO }.distinctBy { it.url }.sortedByDescending { it.time }
+    }
+
+    // ---- "For you": built from what you watched ----
+
+    /**
+     * Recommendations from your watch history: related videos of what you watched recently
+     * (collected for free while you watch), interleaved so no single video dominates.
+     */
+    fun forYou(): List<Card> {
+        val watched = Store.history().map { it.url }.toHashSet()
+        val groups = Store.relatedPool()
+            .filter { it.url !in watched }
+            .distinctBy { it.url }
+            .groupBy { it.note }
+            .values.map { it.toMutableList() }
+        val out = ArrayList<Card>()
+        var added = true
+        while (added && out.size < 60) {
+            added = false
+            for (g in groups) if (g.isNotEmpty()) { out += g.removeAt(0); added = true }
+        }
+        return out.visible()
+    }
+
+    /** Latest uploads from the (non-subscribed) channels you watch the most. */
+    suspend fun fromChannelsYouWatch(): List<Card> {
+        val subs = Store.subscriptions().map { it.url }.toHashSet()
+        val top = Store.history().mapNotNull { it.channelUrl }
+            .filter { it !in subs }
+            .groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .filter { it.value >= 2 }
+            .take(4).map { it.key }
+        if (top.isEmpty()) return emptyList()
+        val watched = Store.history().map { it.url }.toHashSet()
+        return latestFrom(top, perChannel = 8).filter { it.url !in watched }.take(30).visible()
     }
 }

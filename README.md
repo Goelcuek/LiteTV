@@ -4,12 +4,16 @@ A fast, lightweight YouTube client for **Android TV / Google TV / Fire TV**.
 No Google account, no ads, no Play Services. The release APK is a few MB.
 
 ## Features
-- **Home:** Continue watching, your subscriptions, and trending music, gaming, live, movies and podcasts
-- **Search** for videos and channels, with endless scrolling
-- **Channels** with local **subscriptions** (stored on the TV, no login)
-- **Watch history** with resume position
-- **Player:** adaptive quality (starts fast, then goes up to your max), manual quality picker, autoplays the next related video, and handles YouTube links from other apps
-- D-pad-first UI. While playing, left/right seek ±10 s, and **Menu / Info** opens the quality picker. Long-press a video to open its channel
+- **Home:** a **"For you"** hero and rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
+- **Search** with live suggestions, recent searches and **voice search**
+- **Video details** page (description, stats, resume / start over, related videos)
+- **Channels** with Videos / Shorts / Live / Playlists tabs; **playlists** with "Play all"
+- Local **subscriptions**, **watch later**, history with resume; **import subscriptions** from Google Takeout or NewPipe (Settings → Import, then open `http://<tv-ip>:8090` on a phone or PC on the same Wi-Fi)
+- **Player:** adaptive quality, manual quality, **subtitles**, **audio language**, **playback speed**, **SponsorBlock** skipping, up-next overlay with countdown, playlist queue, fallback to a simpler stream if one fails
+- **Made-for-kids videos** (YouTube blocks these for third-party clients) play through an experimental fallback at 360p
+- Option to **hide Shorts**; **in-app updates** from GitHub Releases
+- Android TV **home-screen channel** and **Play Next** row
+- D-pad-first UI. Long-press a video (or press Menu) for more options; while playing, **Menu / Info** opens the player options
 
 ## Why it's light
 | Choice | Effect |

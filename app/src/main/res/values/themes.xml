@@ -15,17 +15,34 @@
 
     <style name="NavItem">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingStart">20dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">24dp</item>
         <item name="android:paddingEnd">12dp</item>
-        <item name="android:paddingTop">10dp</item>
-        <item name="android:paddingBottom">10dp</item>
+        <item name="android:drawablePadding">26dp</item>
         <item name="android:layout_marginBottom">4dp</item>
+        <item name="android:singleLine">true</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:background">@drawable/nav_bg</item>
         <item name="android:textColor">@color/nav_text</item>
         <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="Chip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginEnd">10dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">7dp</item>
+        <item name="android:paddingBottom">7dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:background">@drawable/chip_bg</item>
+        <item name="android:textColor">@color/pill_text</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <style name="Pill">
@@ -38,7 +55,7 @@
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:background">@drawable/pill_bg</item>
-        <item name="android:textColor">@color/text</item>
+        <item name="android:textColor">@color/pill_text</item>
         <item name="android:textSize">16sp</item>
     </style>
 </resources>

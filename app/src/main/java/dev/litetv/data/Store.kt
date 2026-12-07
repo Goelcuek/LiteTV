@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import dev.litetv.App
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Tiny local persistence (SharedPreferences + JSON). No database = no extra RAM or startup cost. */
 object Store {
@@ -37,6 +38,17 @@ object Store {
         writeList("subs", list)
     }
 
+    /** Adds many channels at once (import). Returns how many were new. */
+    fun addSubscriptions(channels: List<Card>): Int {
+        val list = readList("subs")
+        val known = list.map { it.url }.toHashSet()
+        val fresh = channels.filter { known.add(it.url) }
+        list.addAll(fresh)
+        list.sortBy { it.title.lowercase() }
+        writeList("subs", list)
+        return fresh.size
+    }
+
     // ---- Watch history (with resume position) ----
     fun history(): List<Card> = readList("history")
 
@@ -48,7 +60,54 @@ object Store {
         writeList("history", list.take(200))
     }
 
-    fun clearHistory() = prefs.edit().remove("history").apply()
+    fun removeHistory(url: String) = writeList("history", readList("history").filterNot { it.url == url })
+
+    fun clearHistory() = prefs.edit().remove("history").remove("pool").apply()
+
+    // ---- Watch later ----
+    fun watchLater(): List<Card> = readList("later")
+
+    fun isLater(url: String) = watchLater().any { it.url == url }
+
+    fun setLater(card: Card, on: Boolean) {
+        val list = readList("later").filterNot { it.url == card.url }.toMutableList()
+        if (on) list.add(0, card.copy(positionMs = 0, note = ""))
+        writeList("later", list.take(300))
+    }
+
+    // ---- Recommendation pool: related videos of what you watched ----
+    /** Remembers the related videos of something you watched; feeds the "For you" rows. */
+    fun addRelated(seedTitle: String, related: List<Card>) {
+        if (related.isEmpty()) return
+        val note = "Because you watched $seedTitle"
+        val tagged = related.filter { it.type == Card.VIDEO && !it.live }.take(12).map { it.copy(note = note) }
+        val urls = tagged.map { it.url }.toHashSet()
+        val list = readList("pool").filterNot { it.url in urls || it.note == note }.toMutableList()
+        list.addAll(0, tagged)
+        writeList("pool", list.take(144)) // ~12 seed videos worth
+    }
+
+    fun relatedPool(): List<Card> = readList("pool")
+
+    // ---- Recent searches ----
+    fun recentSearches(): List<String> {
+        val raw = prefs.getString("searches", null) ?: return emptyList()
+        return runCatching { JSONArray(raw).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
+    }
+
+    fun addSearch(q: String) {
+        val list = (listOf(q) + recentSearches().filterNot { it.equals(q, ignoreCase = true) }).take(15)
+        prefs.edit().putString("searches", JSONArray(list).toString()).apply()
+    }
+
+    fun clearSearches() = prefs.edit().remove("searches").apply()
+
+    // ---- Small key/value helpers (used by the TV launcher integration) ----
+    fun getLong(key: String, def: Long = 0) = prefs.getLong(key, def)
+    fun putLong(key: String, v: Long) = prefs.edit().putLong(key, v).apply()
+    fun getJson(key: String): JSONObject =
+        runCatching { JSONObject(prefs.getString(key, "{}") ?: "{}") }.getOrDefault(JSONObject())
+    fun putJson(key: String, o: JSONObject) = prefs.edit().putString(key, o.toString()).apply()
 
     // ---- Settings ----
     var maxHeight: Int
@@ -63,4 +122,25 @@ object Store {
     var autoplay: Boolean
         get() = prefs.getBoolean("autoplay", true)
         set(v) = prefs.edit().putBoolean("autoplay", v).apply()
+
+    var sponsorBlock: Boolean
+        get() = prefs.getBoolean("sponsorblock", true)
+        set(v) = prefs.edit().putBoolean("sponsorblock", v).apply()
+
+    var hideShorts: Boolean
+        get() = prefs.getBoolean("hide_shorts", false)
+        set(v) = prefs.edit().putBoolean("hide_shorts", v).apply()
+
+    var showDetails: Boolean
+        get() = prefs.getBoolean("show_details", true)
+        set(v) = prefs.edit().putBoolean("show_details", v).apply()
+
+    /** Last chosen caption language tag ("" = captions off). */
+    var captionLang: String
+        get() = prefs.getString("caption_lang", "") ?: ""
+        set(v) = prefs.edit().putString("caption_lang", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("update_check", 0)
+        set(v) = prefs.edit().putLong("update_check", v).apply()
 }

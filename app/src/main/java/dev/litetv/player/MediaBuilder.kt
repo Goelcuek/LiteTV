@@ -3,6 +3,8 @@ package dev.litetv.player
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -10,26 +12,43 @@ import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleExtractor
+import dev.litetv.data.Sub
+import dev.litetv.data.Video
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubeOtfDashManifestCreator
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubeProgressiveDashManifestCreator
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
-import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
- * Turns a [StreamInfo] into a single ExoPlayer [MediaSource].
+ * Turns a [Video] into a single ExoPlayer [MediaSource].
  *
- * For normal videos, every video-only quality of one codec family plus the best audio track are
- * merged into ONE DASH manifest. ExoPlayer's adaptive track selection then starts at a low
+ * For normal videos, every video-only quality of one codec family plus the chosen audio track
+ * are merged into ONE DASH manifest. ExoPlayer's adaptive track selection then starts at a low
  * bitrate (fast start) and climbs to the best quality the connection and decoder can handle.
  */
 @OptIn(UnstableApi::class)
 object MediaBuilder {
     private const val TAG = "MediaBuilder"
+
+    /** How hard to try: each retry after a playback error moves one step down. */
+    enum class Mode { ADAPTIVE, ADAPTIVE_OTHER_CODEC, MUXED }
+
+    data class Options(
+        val maxHeight: Int,
+        val codec: String,
+        val audioTrackId: String? = null,
+        val subtitle: Sub? = null,
+        val mode: Mode = Mode.ADAPTIVE,
+    )
 
     private val ytDash by lazy { YtDataSource.Factory(useRangeParam = true) }
     private val ytProgressive by lazy { YtDataSource.Factory(useRangeParam = false) }
@@ -40,10 +59,49 @@ object MediaBuilder {
         YoutubeOtfDashManifestCreator.getCache().setMaximumSize(10)
     }
 
-    fun build(info: StreamInfo, maxHeight: Int, preferredCodec: String): MediaSource {
-        val item = MediaItem.Builder().setUri(Uri.parse(info.url)).setMediaId(info.url).build()
+    fun build(v: Video, o: Options): MediaSource {
+        val main = buildMain(v, o)
+        val sub = o.subtitle ?: return main
+        return MergingMediaSource(main, subtitleSource(sub))
+    }
 
-        if (info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM) {
+    private fun subtitleSource(s: Sub): MediaSource {
+        val format = Format.Builder()
+            .setSampleMimeType(MimeTypes.TEXT_VTT)
+            .setLanguage(s.lang)
+            .setLabel(s.label)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+        val parsers = DefaultSubtitleParserFactory()
+        val extractors = ExtractorsFactory {
+            arrayOf<Extractor>(SubtitleExtractor(parsers.create(format), format))
+        }
+        return ProgressiveMediaSource.Factory(LiveDataSource.Factory(), extractors)
+            .createMediaSource(MediaItem.fromUri(s.url))
+    }
+
+    private fun buildMain(v: Video, o: Options): MediaSource {
+        val item = MediaItem.Builder().setUri(Uri.parse(v.url)).setMediaId(v.url).build()
+
+        // ---- Kids fallback (Android client): HLS for live, else muxed progressive ----
+        v.fallback?.let { fb ->
+            if (fb.isLive && fb.hlsUrl != null) {
+                return HlsMediaSource.Factory(LiveDataSource.Factory())
+                    .createMediaSource(item.buildUpon().setUri(fb.hlsUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+            }
+            val f = fb.muxed.firstOrNull { it.height in 1..o.maxHeight } ?: fb.muxed.lastOrNull()
+            if (f != null) {
+                return ProgressiveMediaSource.Factory(ytProgressive)
+                    .createMediaSource(item.buildUpon().setUri(f.url).build())
+            }
+            val hls = fb.hlsUrl ?: throw IllegalStateException("No playable stream found")
+            return HlsMediaSource.Factory(LiveDataSource.Factory())
+                .createMediaSource(item.buildUpon().setUri(hls).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+        }
+
+        val info = v.info ?: throw IllegalStateException("No stream info")
+
+        if (v.live) {
             val hls = info.hlsUrl
             if (!hls.isNullOrEmpty()) {
                 return HlsMediaSource.Factory(LiveDataSource.Factory())
@@ -57,22 +115,27 @@ object MediaBuilder {
             }
         }
 
-        runCatching { buildAdaptive(info, item, maxHeight, preferredCodec) }
-            .onFailure { Log.w(TAG, "Adaptive DASH failed, falling back", it) }
-            .getOrNull()?.let { return it }
+        if (o.mode != Mode.MUXED) {
+            val codec = if (o.mode == Mode.ADAPTIVE_OTHER_CODEC) {
+                if (o.codec == "avc1") "vp9" else "avc1"
+            } else o.codec
+            runCatching { buildAdaptive(info, item, o.maxHeight, codec, o.audioTrackId) }
+                .onFailure { Log.w(TAG, "Adaptive DASH failed, falling back", it) }
+                .getOrNull()?.let { return it }
+        }
 
-        // Fallback: legacy muxed (audio+video) progressive stream, usually 360p.
+        // Legacy muxed (audio+video) progressive stream, usually 360p.
         val muxed = info.videoStreams
             .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
             .sortedByDescending { it.height }
-            .let { list -> list.firstOrNull { it.height in 1..maxHeight } ?: list.lastOrNull() }
+            .let { list -> list.firstOrNull { it.height in 1..o.maxHeight } ?: list.lastOrNull() }
         if (muxed != null) {
             return ProgressiveMediaSource.Factory(ytProgressive)
                 .createMediaSource(item.buildUpon().setUri(muxed.content).build())
         }
 
         // Last resort: audio only.
-        val audio = pickAudio(info.audioStreams, preferMp4 = true)
+        val audio = pickAudio(info.audioStreams, preferMp4 = true, trackId = o.audioTrackId)
             ?: throw IllegalStateException("No playable stream found")
         return ProgressiveMediaSource.Factory(ytProgressive)
             .createMediaSource(item.buildUpon().setUri(audio.content).build())
@@ -93,6 +156,7 @@ object MediaBuilder {
         item: MediaItem,
         maxHeight: Int,
         preferredCodec: String,
+        audioTrackId: String?,
     ): MediaSource? {
         val duration = info.duration
         val usable = info.videoOnlyStreams.filter {
@@ -106,7 +170,8 @@ object MediaBuilder {
             ?.sortedBy { it.height }
             ?: emptyList()
 
-        val audio = pickAudio(info.audioStreams, preferMp4 = videos.firstOrNull()?.let { family(it.codec) != "vp9" } ?: true)
+        val preferMp4 = videos.firstOrNull()?.let { family(it.codec) != "vp9" } ?: true
+        val audio = pickAudio(info.audioStreams, preferMp4, audioTrackId)
 
         val videoMpds = videos.mapNotNull { v ->
             runCatching {
@@ -137,10 +202,12 @@ object MediaBuilder {
         return DashMediaSource.Factory(ytDash).createMediaSource(manifest, item)
     }
 
-    private fun pickAudio(list: List<AudioStream>, preferMp4: Boolean): AudioStream? {
-        val candidates = list.filter { it.itagItem != null }
-            .filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
-            .ifEmpty { list.filter { it.itagItem != null } }
+    private fun pickAudio(list: List<AudioStream>, preferMp4: Boolean, trackId: String?): AudioStream? {
+        val all = list.filter { it.itagItem != null }
+        val chosen = trackId?.let { id -> all.filter { it.audioTrackId == id } }.orEmpty()
+        val candidates = chosen.ifEmpty {
+            all.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
+        }.ifEmpty { all }
         if (candidates.isEmpty()) return null
         val mp4 = candidates.filter { it.codec?.startsWith("mp4a") == true }
         val pool = if (preferMp4 && mp4.isNotEmpty()) mp4 else candidates

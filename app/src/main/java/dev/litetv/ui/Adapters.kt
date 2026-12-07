@@ -13,7 +13,7 @@ import dev.litetv.R
 import dev.litetv.data.Card
 import dev.litetv.data.Fmt
 
-/** Adapter for video/channel tiles. Used for both grids and horizontal rows. */
+/** Adapter for video/channel/playlist tiles. Used for both grids and horizontal rows. */
 class CardAdapter(
     private val onClick: (Card) -> Unit,
     private val onLongClick: ((Card) -> Unit)? = null,
@@ -31,7 +31,8 @@ class CardAdapter(
 
     fun append(list: List<Card>) {
         val start = items.size
-        val fresh = list.filter { c -> items.none { it.url == c.url } }
+        val known = items.map { it.url }.toHashSet()
+        val fresh = list.filter { known.add(it.url) }
         items.addAll(fresh)
         notifyItemRangeInserted(start, fresh.size)
     }
@@ -75,14 +76,16 @@ class CardAdapter(
 
         fun bind(c: Card) {
             title.text = c.title
-            subtitle.text = c.subtitle
+            subtitle.text = c.note.ifEmpty { c.subtitle }
             val isChannel = c.type == Card.CHANNEL
             thumb.scaleType = if (isChannel) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
             thumb.load(c.thumb)
 
             when {
-                c.live -> { badge.text = "LIVE"; badge.setBackgroundResource(R.drawable.badge_live); badge.visibility = View.VISIBLE }
-                c.duration > 0 -> { badge.text = Fmt.duration(c.duration); badge.setBackgroundResource(R.drawable.badge); badge.visibility = View.VISIBLE }
+                c.live -> badge(R.drawable.badge_live, "LIVE")
+                c.type == Card.PLAYLIST -> badge(R.drawable.badge, "PLAYLIST")
+                c.duration > 0 -> badge(R.drawable.badge, Fmt.duration(c.duration))
+                c.short -> badge(R.drawable.badge, "SHORT")
                 else -> badge.visibility = View.GONE
             }
 
@@ -97,16 +100,24 @@ class CardAdapter(
                 progress.visibility = View.GONE
             }
         }
+
+        private fun badge(bg: Int, text: String) {
+            badge.text = text
+            badge.setBackgroundResource(bg)
+            badge.visibility = View.VISIBLE
+        }
     }
 }
 
-data class Row(val title: String, val cards: List<Card>)
+/** A titled home-screen row; [hero] rows show their first card as a big featured banner. */
+data class Row(val title: String, val cards: List<Card>, val hero: Boolean = false)
 
-/** Vertical list of titled horizontal rows (the home screen). */
+/** Vertical list of rows (the home screen): one optional hero banner + horizontal card rows. */
 class RowAdapter(
     private val onClick: (Card) -> Unit,
     private val onLongClick: (Card) -> Unit,
-) : RecyclerView.Adapter<RowAdapter.VH>() {
+    private val onPlay: (Card) -> Unit,
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val rows = ArrayList<Row>()
     // One shared pool: all rows recycle the same card views, keeping view count (and RAM) low.
@@ -116,30 +127,46 @@ class RowAdapter(
         rows.clear(); rows.addAll(list); notifyDataSetChanged()
     }
 
+    fun remove(title: String) {
+        val i = rows.indexOfFirst { it.title == title }
+        if (i >= 0) { rows.removeAt(i); notifyItemRemoved(i) }
+    }
+
+    fun has(title: String) = rows.any { it.title == title }
+
     fun upsert(row: Row, order: List<String>) {
         val i = rows.indexOfFirst { it.title == row.title }
         if (i >= 0) { rows[i] = row; notifyItemChanged(i); return }
-        val rank = order.indexOf(row.title).let { if (it < 0) Int.MAX_VALUE else it }
-        var at = rows.indexOfFirst { order.indexOf(it.title).let { r -> if (r < 0) Int.MAX_VALUE else r } > rank }
+        fun rank(t: String) = order.indexOf(t).let { if (it < 0) Int.MAX_VALUE else it }
+        val r = rank(row.title)
+        var at = rows.indexOfFirst { rank(it.title) > r }
         if (at < 0) at = rows.size
         rows.add(at, row)
         notifyItemInserted(at)
     }
 
     override fun getItemCount() = rows.size
+    override fun getItemViewType(position: Int) = if (rows[position].hero) 1 else 0
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false)
-        return VH(v)
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inf = LayoutInflater.from(parent.context)
+        return if (viewType == 1) HeroVH(inf.inflate(R.layout.item_hero, parent, false))
+        else RowVH(inf.inflate(R.layout.item_row, parent, false))
     }
 
-    override fun onBindViewHolder(h: VH, position: Int) {
+    override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
         val r = rows[position]
-        h.title.text = r.title
-        h.adapter.submit(r.cards)
+        when (h) {
+            is HeroVH -> h.bind(r)
+            is RowVH -> { h.title.text = r.title; h.adapter.submit(r.cards) }
+        }
     }
 
-    inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+    override fun onViewRecycled(h: RecyclerView.ViewHolder) {
+        if (h is HeroVH) { h.image.dispose(); h.image.setImageDrawable(null) }
+    }
+
+    inner class RowVH(v: View) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.row_title)
         val list: RecyclerView = v.findViewById(R.id.row_list)
         val adapter = CardAdapter(
@@ -156,6 +183,59 @@ class RowAdapter(
             list.itemAnimator = null
             list.adapter = adapter
         }
+    }
+
+    inner class HeroVH(v: View) : RecyclerView.ViewHolder(v) {
+        val image: ImageView = v.findViewById(R.id.hero_image)
+        private val label: TextView = v.findViewById(R.id.hero_label)
+        private val title: TextView = v.findViewById(R.id.hero_title)
+        private val subtitle: TextView = v.findViewById(R.id.hero_subtitle)
+        val play: View = v.findViewById(R.id.hero_play)
+        private val details: View = v.findViewById(R.id.hero_details)
+        private var card: Card? = null
+
+        init {
+            play.setOnClickListener { card?.let(onPlay) }
+            details.setOnClickListener { card?.let(onClick) }
+            details.setOnLongClickListener { card?.let(onLongClick); true }
+        }
+
+        fun bind(r: Row) {
+            val c = r.cards.firstOrNull() ?: return
+            card = c
+            label.text = c.note.ifEmpty { r.title }
+            title.text = c.title
+            subtitle.text = listOfNotNull(
+                c.channelName,
+                Fmt.duration(c.duration).ifEmpty { null },
+            ).joinToString(" • ")
+            // A larger thumbnail for the banner (still JPEG ~480p, decoded at view size).
+            image.load(bigThumb(c))
+        }
+
+        private fun bigThumb(c: Card): String? {
+            val id = Regex("[?&]v=([\\w-]{11})").find(c.url)?.groupValues?.get(1)
+                ?: Regex("/(?:shorts|live)/([\\w-]{11})").find(c.url)?.groupValues?.get(1)
+            return if (id != null) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else c.thumb
+        }
+    }
+}
+
+/** Horizontal chips (search suggestions / recent searches). */
+class ChipAdapter(private val onClick: (String) -> Unit) : RecyclerView.Adapter<ChipAdapter.VH>() {
+    private val items = ArrayList<String>()
+
+    fun submit(list: List<String>) { items.clear(); items.addAll(list); notifyDataSetChanged() }
+
+    override fun getItemCount() = items.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_chip, parent, false) as TextView)
+
+    override fun onBindViewHolder(h: VH, position: Int) { h.text.text = items[position] }
+
+    inner class VH(val text: TextView) : RecyclerView.ViewHolder(text) {
+        init { text.setOnClickListener { items.getOrNull(bindingAdapterPosition)?.let(onClick) } }
     }
 }
 

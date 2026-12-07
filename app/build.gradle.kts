@@ -15,6 +15,7 @@ android {
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
         // Only keep English resources from libraries: smaller APK.
         resourceConfigurations += listOf("en")
+        buildConfigField("String", "GITHUB_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "Goelcuek/LiteTV"}\"")
     }
 
     signingConfigs {
@@ -93,6 +94,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     val media3 = "1.5.1"

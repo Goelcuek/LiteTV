@@ -3,9 +3,11 @@ package dev.litetv.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -19,6 +21,7 @@ import dev.litetv.data.Fmt
 import dev.litetv.data.Repo
 import dev.litetv.data.Store
 import dev.litetv.data.pick
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class ChannelActivity : ComponentActivity() {
@@ -29,11 +32,13 @@ class ChannelActivity : ComponentActivity() {
     private lateinit var subs: TextView
     private lateinit var avatar: ImageView
     private lateinit var subscribe: Button
-    private val adapter = CardAdapter({ Nav.open(this, it) })
+    private lateinit var tabsBox: LinearLayout
+    private val adapter = CardAdapter({ Nav.open(this, it) }, { Nav.menu(this, it) })
 
     private lateinit var feed: Repo.ChannelFeed
     private lateinit var channel: Card
     private var loadingMore = false
+    private var job: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,10 +49,11 @@ class ChannelActivity : ComponentActivity() {
         subs = findViewById(R.id.subs)
         avatar = findViewById(R.id.avatar)
         subscribe = findViewById(R.id.subscribe)
+        tabsBox = findViewById(R.id.tabs)
 
         val url = intent.getStringExtra(EXTRA_URL) ?: run { finish(); return }
         val title = intent.getStringExtra(EXTRA_NAME) ?: ""
-        channel = Card(Card.CHANNEL, url, title, channelUrl = url, channelName = title)
+        channel = Card(Card.CHANNEL, url, title, subtitle = "Channel", channelUrl = url, channelName = title)
         name.text = title
         updateSubscribeButton()
         subscribe.setOnClickListener {
@@ -61,24 +67,56 @@ class ChannelActivity : ComponentActivity() {
         list.onNearEnd { loadMore() }
 
         feed = Repo.ChannelFeed(url)
+        loadFirst(initial = true)
+    }
+
+    private fun loadFirst(initial: Boolean) {
+        job?.cancel()
+        adapter.submit(emptyList())
         loading.visibility = View.VISIBLE
-        lifecycleScope.launch {
+        job = lifecycleScope.launch {
             val r = runCatching { feed.load() }
             loading.visibility = View.GONE
             r.onSuccess { items ->
-                feed.header?.let { h ->
-                    name.text = h.name
-                    if (h.subscriberCount >= 0) subs.text = Fmt.count(h.subscriberCount) + " subscribers"
-                    val avatarUrl = h.avatars.pick(88)
-                    avatar.load(avatarUrl)
-                    channel = channel.copy(title = h.name ?: title, channelName = h.name, thumb = avatarUrl,
-                        subtitle = subs.text.toString())
-                    // Keep the stored subscription's name/avatar fresh.
-                    if (Store.isSubscribed(channel.url)) Store.setSubscribed(channel, true)
+                if (initial) {
+                    applyHeader()
+                    buildTabs()
                 }
                 adapter.submit(items)
-                list.post { list.getChildAt(0)?.requestFocus() }
+                if (initial) list.post { list.getChildAt(0)?.requestFocus() }
             }.onFailure { subs.text = "Couldn't load channel: ${it.message}" }
+        }
+    }
+
+    private fun applyHeader() {
+        val h = feed.header ?: return
+        name.text = h.name
+        if (h.subscriberCount >= 0) subs.text = Fmt.count(h.subscriberCount) + " subscribers"
+        val avatarUrl = h.avatars.pick(88)
+        avatar.load(avatarUrl)
+        channel = channel.copy(
+            title = h.name ?: channel.title, channelName = h.name, thumb = avatarUrl,
+            subtitle = subs.text.toString().ifEmpty { "Channel" }
+        )
+        // Keep the stored subscription's name/avatar fresh.
+        if (Store.isSubscribed(channel.url)) Store.setSubscribed(channel, true)
+    }
+
+    private fun buildTabs() {
+        tabsBox.removeAllViews()
+        if (feed.tabs.size < 2) return
+        val inf = LayoutInflater.from(this)
+        for ((filter, label) in feed.tabs) {
+            val t = inf.inflate(R.layout.item_chip, tabsBox, false) as TextView
+            t.text = label
+            t.isActivated = filter == feed.selected
+            t.setOnClickListener {
+                if (filter == feed.selected) return@setOnClickListener
+                feed.select(filter)
+                for (i in 0 until tabsBox.childCount) tabsBox.getChildAt(i).isActivated = tabsBox.getChildAt(i) === t
+                loadFirst(initial = false)
+            }
+            tabsBox.addView(t)
         }
     }
 
