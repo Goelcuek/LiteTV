@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -82,6 +83,9 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
         playerView = findViewById(R.id.player)
+        // Seeking on the focused progress bar uses the same step as left/right.
+        playerView.findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)
+            ?.setKeyTimeIncrement(Store.seekStep * 1000L)
         loading = findViewById(R.id.loading)
         errorBox = findViewById(R.id.error_box)
         errorText = findViewById(R.id.error)
@@ -198,8 +202,8 @@ class PlayerActivity : ComponentActivity() {
         val p = ExoPlayer.Builder(this, renderers)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
-            .setSeekBackIncrementMs(10_000)
-            .setSeekForwardIncrementMs(10_000)
+            .setSeekBackIncrementMs(Store.seekStep * 1000L)
+            .setSeekForwardIncrementMs(Store.seekStep * 1000L)
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -519,6 +523,8 @@ class PlayerActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- keys
 
+    private var lastSeekAt = 0L
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val p = player
         if (upNext.visibility == View.VISIBLE && event.action == KeyEvent.ACTION_DOWN &&
@@ -535,12 +541,16 @@ class PlayerActivity : ComponentActivity() {
                     showOptions(); return true
                 }
                 KeyEvent.KEYCODE_CAPTIONS -> { showCaptionsDialog(); return true }
-                // With the controller hidden, left/right seek directly (like most TV players).
-                KeyEvent.KEYCODE_DPAD_LEFT -> if (!playerView.isControllerFullyVisible) {
-                    p.seekBack(); playerView.showController(); return true
-                }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> if (!playerView.isControllerFullyVisible) {
-                    p.seekForward(); playerView.showController(); return true
+                // Left/right skip by the step from Settings while the controls are hidden, and keep
+                // skipping on repeated presses (the controls popping up doesn't steal the keys).
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    val now = SystemClock.uptimeMillis()
+                    if (!playerView.isControllerFullyVisible || now - lastSeekAt < 3000) {
+                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) p.seekBack() else p.seekForward()
+                        lastSeekAt = now
+                        playerView.showController()
+                        return true
+                    }
                 }
             }
         }

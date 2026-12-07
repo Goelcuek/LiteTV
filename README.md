@@ -13,7 +13,7 @@ No Google account, no ads, no Play Services. The release APK is a few MB.
 - **Made-for-kids videos** (YouTube blocks these for third-party clients) play through an experimental fallback at 360p
 - Option to **hide Shorts**; **in-app updates** from GitHub Releases
 - Android TV **home-screen channel** and **Play Next** row
-- D-pad-first UI. Long-press a video (or press Menu) for more options; while playing, **Menu / Info** opens the player options
+- D-pad-first UI. Long-press a video (or press Menu) for more options; while playing, left/right skip back/forward (10 s by default, change it in Settings) and **Menu / Info** opens the player options
 
 ## Why it's light
 | Choice | Effect |

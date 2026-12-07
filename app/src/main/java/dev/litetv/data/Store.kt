@@ -131,6 +131,11 @@ object Store {
         get() = prefs.getBoolean("hide_shorts", false)
         set(v) = prefs.edit().putBoolean("hide_shorts", v).apply()
 
+    /** How far left/right jump while watching, in seconds. */
+    var seekStep: Int
+        get() = prefs.getInt("seek_step", 10)
+        set(v) = prefs.edit().putInt("seek_step", v).apply()
+
     var showDetails: Boolean
         get() = prefs.getBoolean("show_details", true)
         set(v) = prefs.edit().putBoolean("show_details", v).apply()

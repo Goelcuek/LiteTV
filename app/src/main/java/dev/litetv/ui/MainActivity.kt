@@ -307,11 +307,13 @@ class MainActivity : ComponentActivity() {
 
     private fun showSettings() {
         val heights = listOf(480, 720, 1080, 1440, 2160)
+        val steps = listOf(5, 10, 15, 20, 30, 60)
         val codecs = listOf("avc1" to "H.264 (best compatibility)", "vp9" to "VP9", "av01" to "AV1")
         val items = arrayOf(
             "Max quality: ${Store.maxHeight}p",
             "Preferred codec: ${codecs.first { it.first == Store.codec }.second}",
             "Autoplay next video: ${onOff(Store.autoplay)}",
+            "Left / right skips: ${Store.seekStep} seconds",
             "SponsorBlock (skip sponsors, intros…): ${onOff(Store.sponsorBlock)}",
             "Hide Shorts: ${onOff(Store.hideShorts)}",
             "Show details before playing: ${onOff(Store.showDetails)}",
@@ -329,14 +331,15 @@ class MainActivity : ComponentActivity() {
                     0 -> Store.maxHeight = heights[(heights.indexOf(Store.maxHeight) + 1) % heights.size]
                     1 -> Store.codec = codecs[(codecs.indexOfFirst { it.first == Store.codec } + 1) % codecs.size].first
                     2 -> Store.autoplay = !Store.autoplay
-                    3 -> Store.sponsorBlock = !Store.sponsorBlock
-                    4 -> { Store.hideShorts = !Store.hideShorts; homeLoaded = false; rowAdapter.submit(emptyList()) }
-                    5 -> Store.showDetails = !Store.showDetails
-                    6 -> { reopen = false; showImport() }
-                    7 -> { reopen = false; show(Section.SUBS) }
-                    8 -> { Store.clearHistory(); toast("History cleared"); refreshLocalRows(); rowAdapter.remove(ROW_FEATURED); rowAdapter.remove(ROW_FOR_YOU); featuredRank = Int.MAX_VALUE }
-                    9 -> { Store.clearSearches(); toast("Search history cleared") }
-                    10 -> { reopen = false; lifecycleScope.launch { Updater.checkNow(this@MainActivity) } }
+                    3 -> Store.seekStep = steps[(steps.indexOf(Store.seekStep) + 1) % steps.size]
+                    4 -> Store.sponsorBlock = !Store.sponsorBlock
+                    5 -> { Store.hideShorts = !Store.hideShorts; homeLoaded = false; rowAdapter.submit(emptyList()) }
+                    6 -> Store.showDetails = !Store.showDetails
+                    7 -> { reopen = false; showImport() }
+                    8 -> { reopen = false; show(Section.SUBS) }
+                    9 -> { Store.clearHistory(); toast("History cleared"); refreshLocalRows(); rowAdapter.remove(ROW_FEATURED); rowAdapter.remove(ROW_FOR_YOU); featuredRank = Int.MAX_VALUE }
+                    10 -> { Store.clearSearches(); toast("Search history cleared") }
+                    11 -> { reopen = false; lifecycleScope.launch { Updater.checkNow(this@MainActivity) } }
                 }
                 if (reopen) showSettings()
             }
