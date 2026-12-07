@@ -29,8 +29,8 @@ All video qualities of one codec go into a single DASH manifest, and ExoPlayer s
 A small custom data source (`YtDataSource`) makes requests the way YouTube's own clients do (POST requests, `rn` and `range` parameters, client headers), which avoids throttling and 403 errors.
 
 ## Build
-Every push builds an APK with GitHub Actions. Download it from the run's **Artifacts** (`LiteTV-apk`).
-To publish a release, push a tag such as `v1.0.0`. The APK is then attached to a GitHub Release.
+Every push to `main` builds the APK with GitHub Actions and publishes it on the
+[**Releases**](../../releases/latest) page. Pushes to other branches build it too, as a run artifact.
 
 Locally (needs the Android SDK and JDK 17):
 ```
