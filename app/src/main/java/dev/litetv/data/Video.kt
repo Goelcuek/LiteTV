@@ -60,8 +60,8 @@ class Video(
             val d: Description? = i.description
             val desc: CharSequence = when {
                 d == null -> ""
-                d.type == Description.HTML -> Html.fromHtml(d.content)
-                else -> d.content
+                d.type() == Description.Type.HTML -> Html.fromHtml(d.content())
+                else -> d.content()
             }
             val subs = i.subtitles.orEmpty()
                 .filter { it.isUrl && it.format == MediaFormat.VTT }
