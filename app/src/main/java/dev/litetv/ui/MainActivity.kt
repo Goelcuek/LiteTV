@@ -403,11 +403,13 @@ class MainActivity : ComponentActivity() {
         val text = buildString {
             if (address != null) {
                 append("On your phone or computer (same Wi-Fi), open:\n\n    $address\n\n")
+                append("and enter this code:   ${Profiles.phoneCode}\n\n")
                 append("There you can:\n")
                 append("•  paste a YouTube link to play it on the TV\n")
                 append("•  import subscriptions (Google Takeout subscriptions.csv or .zip, or a NewPipe .json)\n")
                 append("•  download a backup of everything, or restore one\n\n")
-                append("The page works whenever LiteTV is open on the TV.")
+                append("The page works whenever LiteTV is open on the TV. Only share the code with people you trust; ")
+                append("anyone with it can see your history in a backup.")
             } else {
                 append("Couldn't start the phone page (no Wi-Fi/Ethernet address found).")
             }
@@ -416,6 +418,11 @@ class MainActivity : ComponentActivity() {
             .setTitle("Phone")
             .setMessage(text)
             .setPositiveButton("Done", null)
+            .setNegativeButton("New code") { _, _ ->
+                Profiles.newPhoneCode()
+                toast("New code made. Phones using the old code must enter the new one.")
+                showPhone()
+            }
             .setNeutralButton("Import a file on this TV") { _, _ ->
                 runCatching { pickFile.launch(arrayOf("*/*")) }
                     .onFailure { toast("This TV has no file picker. Use the web page instead.") }

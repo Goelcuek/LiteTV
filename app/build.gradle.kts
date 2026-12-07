@@ -19,20 +19,14 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val ks = System.getenv("KEYSTORE_FILE")
-            if (ks != null && file(ks).exists()) {
+        // Release builds are signed with the private key from the KEYSTORE_* secrets (CI).
+        val ks = System.getenv("KEYSTORE_FILE")
+        if (ks != null && file(ks).exists()) {
+            create("release") {
                 storeFile = file(ks)
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
-            } else {
-                // Fallback: shared debug keystore committed to the repo so that
-                // every CI build has the same signature and updates install cleanly.
-                storeFile = file("debug.keystore")
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
             }
         }
     }
@@ -41,7 +35,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            // Without the private key (local builds) fall back to this machine's debug key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -44,9 +44,15 @@ Locally (needs the Android SDK and JDK 17):
 ```
 
 ### Signing
-By default, CI signs with `app/debug.keystore`. That keeps the signature the same on every build, so updates install over the previous version.
-This keystore is public, so for anything you share, add your own key as repository secrets:
-`KEYSTORE_BASE64` (`base64 -w0 my.keystore`), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+Releases are signed with `app/release.keystore`. The file is encrypted (PKCS12, AES-256) with a long random
+password that exists only in the `KEYSTORE_PASSWORD` repository secret, so the key can't be used without it.
+Builds without the secret (forks, pull requests) are debug-signed and are never published as releases.
+The workflow's third-party actions are pinned to exact commits.
+
+### Phone page security
+The phone page only works while LiteTV is open, and every action (play, import, backup, restore) needs the
+6-digit code shown in Settings → Phone; five wrong codes lock it for a minute. A restore must also be confirmed
+on the TV. The kids PIN is stored only as a salted hash and is never included in backups.
 
 ## Install on the TV
 - **adb:** `adb connect <tv-ip>` then `adb install LiteTV-*.apk`

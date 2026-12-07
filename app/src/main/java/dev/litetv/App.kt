@@ -117,6 +117,7 @@ class App : Application(), ImageLoaderFactory {
             "Check the TV and confirm the restore."
         }
         PhoneServer.backup = { Backup.export() }
+        PhoneServer.code = { dev.litetv.data.Profiles.phoneCode }
     }
 
     /**

@@ -263,9 +263,10 @@ object Store {
 
 /** Backup / restore of every profile's data (history, subscriptions, playlists, settings). */
 object Backup {
-    private fun dump(p: SharedPreferences): JSONObject {
+    private fun dump(p: SharedPreferences, skip: Set<String> = emptySet()): JSONObject {
         val o = JSONObject()
         for ((k, v) in p.all) {
+            if (k in skip) continue
             val t = when (v) {
                 is String -> "s"; is Int -> "i"; is Long -> "l"; is Boolean -> "b"; is Float -> "f"
                 else -> continue
@@ -275,8 +276,10 @@ object Backup {
         return o
     }
 
-    private fun load(p: SharedPreferences, o: JSONObject) {
+    private fun load(p: SharedPreferences, o: JSONObject, keep: Set<String> = emptySet()) {
+        val kept = p.all.filterKeys { it in keep }
         val e = p.edit().clear()
+        for ((k, v) in kept) if (v is String) e.putString(k, v)
         for (k in o.keys()) {
             val x = o.getJSONObject(k)
             when (x.getString("t")) {
@@ -300,7 +303,7 @@ object Backup {
         return JSONObject()
             .put("litetv_backup", 1)
             .put("created", System.currentTimeMillis())
-            .put("profiles", dump(Profiles.rawPrefs()))
+            .put("profiles", dump(Profiles.rawPrefs(), Profiles.PRIVATE_KEYS))
             .put("data", data)
             .toString()
     }
@@ -313,7 +316,9 @@ object Backup {
         val root = JSONObject(String(bytes))
         require(root.has("litetv_backup")) { "Not a LiteTV backup file" }
         val ctx = App.instance
-        load(Profiles.rawPrefs(), root.getJSONObject("profiles"))
+        val profiles = root.getJSONObject("profiles")
+        Profiles.PRIVATE_KEYS.forEach { profiles.remove(it) }
+        load(Profiles.rawPrefs(), profiles, keep = Profiles.PRIVATE_KEYS)
         val data = root.getJSONObject("data")
         for (name in data.keys()) {
             if (name != "litetv" && !name.startsWith("litetv_p")) continue // only our own files

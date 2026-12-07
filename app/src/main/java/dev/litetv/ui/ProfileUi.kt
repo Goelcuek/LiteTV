@@ -39,7 +39,7 @@ object ProfileUi {
             "Add a kids profile",
             "Rename \"${cur.name}\"",
             "Delete a profile",
-            if (Profiles.pin.isEmpty()) "Set kids PIN" else "Change kids PIN",
+            if (!Profiles.hasPin) "Set kids PIN" else "Change kids PIN",
         )
         val gate: (() -> Unit) -> Unit = { f -> if (cur.kids) askPin(a, f) else f() }
         AlertDialog.Builder(a).setTitle("Profiles")
@@ -54,7 +54,7 @@ object ProfileUi {
                                 onSwitched()
                             }
                         }
-                        if (Profiles.pin.isEmpty()) setPin(a) { add() } else add()
+                        if (!Profiles.hasPin) setPin(a) { add() } else add()
                     }
                     2 -> gate { Nav.askText(a, "Rename profile", cur.name) { n -> Profiles.rename(cur.id, n); onSwitched() } }
                     3 -> gate { delete(a, onSwitched) }
@@ -84,15 +84,24 @@ object ProfileUi {
         setSingleLine()
     }
 
-    /** Runs [onOk] if the PIN is right (or no PIN is set). */
+    private var wrong = 0
+    private var lockedUntil = 0L
+
+    /** Runs [onOk] if the PIN is right (or no PIN is set). Locks for a minute after 5 wrong tries. */
     fun askPin(a: Activity, onOk: () -> Unit) {
-        val pin = Profiles.pin
-        if (pin.isEmpty()) { onOk(); return }
+        if (!Profiles.hasPin) { onOk(); return }
+        val wait = lockedUntil - android.os.SystemClock.elapsedRealtime()
+        if (wait > 0) {
+            Toast.makeText(a, "Too many wrong tries. Wait ${wait / 1000 + 1} s.", Toast.LENGTH_SHORT).show(); return
+        }
         val f = pinField(a)
         AlertDialog.Builder(a).setTitle("Enter PIN").setView(f)
             .setPositiveButton("OK") { _, _ ->
-                if (f.text.toString() == pin) onOk()
-                else Toast.makeText(a, "Wrong PIN", Toast.LENGTH_SHORT).show()
+                if (Profiles.checkPin(f.text.toString())) { wrong = 0; onOk() }
+                else {
+                    if (++wrong >= 5) { wrong = 0; lockedUntil = android.os.SystemClock.elapsedRealtime() + 60_000 }
+                    Toast.makeText(a, "Wrong PIN", Toast.LENGTH_SHORT).show()
+                }
             }
             .setNegativeButton("Cancel", null).show()
         f.requestFocus()
@@ -106,7 +115,7 @@ object ProfileUi {
             .setPositiveButton("Save") { _, _ ->
                 val p = f.text.toString()
                 if (p.length < 4) Toast.makeText(a, "Use at least 4 digits", Toast.LENGTH_SHORT).show()
-                else { Profiles.pin = p; Toast.makeText(a, "PIN saved", Toast.LENGTH_SHORT).show(); onDone() }
+                else { Profiles.setPin(p); Toast.makeText(a, "PIN saved", Toast.LENGTH_SHORT).show(); onDone() }
             }
             .setNegativeButton("Cancel", null).show()
         f.requestFocus()
