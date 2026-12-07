@@ -3,7 +3,7 @@ package dev.litetv.data
 import android.text.Html
 import dev.litetv.net.KidsFallback
 import org.schabi.newpipe.extractor.stream.Description
-import org.schabi.newpipe.extractor.stream.MediaFormat
+import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
 
@@ -60,8 +60,8 @@ class Video(
             val d: Description? = i.description
             val desc: CharSequence = when {
                 d == null -> ""
-                d.type() == Description.Type.HTML -> Html.fromHtml(d.content())
-                else -> d.content()
+                d.type == Description.HTML -> Html.fromHtml(d.content)
+                else -> d.content
             }
             val subs = i.subtitles.orEmpty()
                 .filter { it.isUrl && it.format == MediaFormat.VTT }
