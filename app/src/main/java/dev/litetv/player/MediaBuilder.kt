@@ -101,7 +101,7 @@ object MediaBuilder {
         val progressive = usable.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
         val byFamily = progressive.groupBy { family(it.codec)!! }
         val order = listOf(preferredCodec, "avc1", "vp9", "av01").distinct()
-        val videos: List<VideoStream> = order.firstNotNullOfOrNull { byFamily[it]?.takeIf(List<*>::isNotEmpty) }
+        val videos: List<VideoStream> = order.firstNotNullOfOrNull { byFamily[it]?.takeIf { l -> l.isNotEmpty() } }
             ?.distinctBy { it.itag }
             ?.sortedBy { it.height }
             ?: emptyList()
