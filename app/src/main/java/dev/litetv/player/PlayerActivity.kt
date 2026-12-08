@@ -109,6 +109,8 @@ class PlayerActivity : ComponentActivity() {
             override fun onScrubStop(tb: TimeBar, position: Long, canceled: Boolean) = preview.hide()
         })
         chapterText = findViewById(R.id.chapter)
+        commentsPanel = findViewById(R.id.comments_panel)
+        findViewById<View>(R.id.comments_close).setOnClickListener { closeComments() }
         dim = findViewById(R.id.dim)
         preview = SeekPreview(
             findViewById(R.id.preview_box), findViewById<ImageView>(R.id.preview_image),
@@ -187,6 +189,8 @@ class PlayerActivity : ComponentActivity() {
         lastSkippedEnd = -1
         audioTrackId = null
         related = emptyList()
+        if (commentsPanel.visibility == View.VISIBLE) closeComments()
+        commentsUrl = null
         preview.setFrames(emptyList())
         playerView.setExtraAdGroupMarkers(null, null)
         chapterText.visibility = View.GONE
@@ -600,11 +604,36 @@ class PlayerActivity : ComponentActivity() {
             .show()
     }
 
-    /** Comments over the video; it keeps playing behind them. */
+    private lateinit var commentsPanel: View
+    private var commentsUrl: String? = null
+
+    /** Comments in a panel on the right; the video shrinks beside it and keeps playing. */
     private fun showComments() {
         val u = video?.url ?: url ?: return
+        if (commentsPanel.visibility == View.VISIBLE) { closeComments(); return }
         playerView.hideController()
-        CommentsDialog.show(this, u)
+        commentsPanel.visibility = View.VISIBLE
+        val box = findViewById<android.widget.LinearLayout>(R.id.comments_box)
+        val title = findViewById<TextView>(R.id.comments_title)
+        if (commentsUrl != u) {
+            commentsUrl = u
+            title.text = "Comments"
+            findViewById<View>(R.id.comments_scroll).scrollTo(0, 0)
+            CommentsDialog.fill(
+                this, u, box,
+                setTitle = { title.text = it },
+                alive = { commentsPanel.visibility == View.VISIBLE && commentsUrl == u },
+                textSize = 16f,
+            )
+        }
+        // Focus the first comment (or Close while they load).
+        (box.getChildAt(1) ?: findViewById(R.id.comments_close)).requestFocus()
+    }
+
+    private fun closeComments() {
+        commentsPanel.visibility = View.GONE
+        playerView.requestFocus()
+        playerView.showController()
     }
 
     // ---------------------------------------------------------------- chapters
@@ -790,6 +819,23 @@ class PlayerActivity : ComponentActivity() {
         if (p == null) return super.dispatchKeyEvent(event)
 
         val down = event.action == KeyEvent.ACTION_DOWN
+        // Comments panel: Back closes it; with focus in it, up/down read and left/right still skip.
+        if (commentsPanel.visibility == View.VISIBLE) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) closeComments()
+                return true
+            }
+            if (isInside(currentFocus, commentsPanel)) {
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    if (down) {
+                        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) p.seekBack() else p.seekForward()
+                        showPreview(p.currentPosition, 1500)
+                    }
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }
         // While a top-bar button has focus, the D-pad moves between those buttons and OK presses
         // them; Down goes back to the video.
         if (topBar.visibility == View.VISIBLE && isInside(currentFocus, topBar)) {
