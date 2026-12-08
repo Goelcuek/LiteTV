@@ -1,0 +1,336 @@
+package dev.litetv.ui
+
+import android.app.AlertDialog
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import dev.litetv.BuildConfig
+import dev.litetv.R
+import dev.litetv.data.Backup
+import dev.litetv.data.Importer
+import dev.litetv.data.Profiles
+import dev.litetv.data.Store
+import dev.litetv.net.PhoneServer
+import dev.litetv.net.Updater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Full-screen settings in the style of the TV's own settings: categories on the left,
+ * the selected category's settings on the right. Switches toggle with OK; choices change
+ * with OK or left/right.
+ */
+class SettingsActivity : ComponentActivity() {
+
+    private sealed class Row(val title: String, val desc: String)
+    private class Toggle(title: String, desc: String, val get: () -> Boolean, val set: (Boolean) -> Unit) : Row(title, desc)
+    private class Choice(
+        title: String, desc: String, val labels: List<String>, val index: () -> Int, val set: (Int) -> Unit,
+    ) : Row(title, desc)
+    private class Action(title: String, desc: String, val value: () -> String? = { null }, val run: () -> Unit) : Row(title, desc)
+    private class Info(title: String, desc: String, val value: () -> String? = { null }) : Row(title, desc)
+
+    private class Section(val title: String, val desc: String, val icon: Int, val rows: () -> List<Row>)
+
+    private lateinit var categories: LinearLayout
+    private lateinit var rowsBox: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var sectionTitle: TextView
+    private lateinit var sectionDesc: TextView
+    private lateinit var profileText: TextView
+
+    private lateinit var sections: List<Section>
+    private var current = 0
+    private var rows: List<Row> = emptyList()
+
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) importFromUri(uri)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+        categories = findViewById(R.id.categories)
+        rowsBox = findViewById(R.id.rows)
+        scroll = findViewById(R.id.scroll)
+        sectionTitle = findViewById(R.id.section_title)
+        sectionDesc = findViewById(R.id.section_desc)
+        profileText = findViewById(R.id.profile)
+
+        sections = buildSections()
+        val inf = LayoutInflater.from(this)
+        sections.forEachIndexed { i, s ->
+            val t = inf.inflate(R.layout.item_settings_category, categories, false) as TextView
+            t.text = s.title
+            t.setCompoundDrawablesRelativeWithIntrinsicBounds(s.icon, 0, 0, 0)
+            // Moving onto a category shows its settings straight away.
+            t.setOnFocusChangeListener { _, has -> if (has && current != i) show(i) }
+            t.setOnClickListener { focusFirstRow() }
+            t.setOnKeyListener { _, code, e ->
+                if (e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_RIGHT) { focusFirstRow(); true } else false
+            }
+            categories.addView(t)
+        }
+        updateProfile()
+        show(0)
+        categories.getChildAt(0).requestFocus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::sections.isInitialized) { updateProfile(); refresh() }
+    }
+
+    private fun updateProfile() {
+        val p = Profiles.current()
+        profileText.text = "Profile: " + p.name + if (p.kids) " (kids)" else ""
+    }
+
+    // ------------------------------------------------------------------ rendering
+
+    private fun show(i: Int) {
+        current = i
+        for (k in 0 until categories.childCount) categories.getChildAt(k).isActivated = k == i
+        val s = sections[i]
+        sectionTitle.text = s.title
+        sectionDesc.text = s.desc
+        rows = s.rows()
+        rowsBox.removeAllViews()
+        val inf = LayoutInflater.from(this)
+        rows.forEachIndexed { idx, r ->
+            val v = inf.inflate(R.layout.item_setting, rowsBox, false)
+            bind(v, r)
+            v.setOnClickListener { activate(idx, +1) }
+            v.setOnKeyListener { _, code, e ->
+                if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (rows.getOrNull(idx) is Choice) activate(idx, -1)
+                        else categories.getChildAt(current).requestFocus()
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { if (rows.getOrNull(idx) is Choice) activate(idx, +1); true }
+                    else -> false
+                }
+            }
+            rowsBox.addView(v)
+        }
+        scroll.scrollTo(0, 0)
+    }
+
+    /** Re-reads every value of the current section (after a change), keeping focus. */
+    private fun refresh() {
+        val focused = (0 until rowsBox.childCount).firstOrNull { rowsBox.getChildAt(it).hasFocus() }
+        val newRows = sections[current].rows()
+        if (newRows.size != rows.size) {
+            show(current)
+            focused?.let { rowsBox.getChildAt(it.coerceAtMost(rowsBox.childCount - 1))?.requestFocus() }
+            return
+        }
+        rows = newRows
+        rows.forEachIndexed { i, r -> bind(rowsBox.getChildAt(i), r) }
+    }
+
+    private fun bind(v: View, r: Row) {
+        v.findViewById<TextView>(R.id.title).text = r.title
+        val desc = v.findViewById<TextView>(R.id.desc)
+        desc.text = r.desc
+        desc.visibility = if (r.desc.isEmpty()) View.GONE else View.VISIBLE
+        val value = v.findViewById<TextView>(R.id.value)
+        val track = v.findViewById<View>(R.id.switch_track)
+        value.visibility = View.GONE
+        track.visibility = View.GONE
+        when (r) {
+            is Toggle -> {
+                track.visibility = View.VISIBLE
+                val on = r.get()
+                track.isActivated = on
+                val thumb = v.findViewById<View>(R.id.switch_thumb)
+                thumb.layoutParams = (thumb.layoutParams as FrameLayout.LayoutParams).apply {
+                    gravity = Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)
+                }
+            }
+            is Choice -> {
+                value.visibility = View.VISIBLE
+                value.text = "‹  " + r.labels[r.index().coerceIn(0, r.labels.size - 1)] + "  ›"
+            }
+            is Action -> {
+                val x = r.value()
+                value.text = if (x != null) "$x  ›" else "›"
+                value.visibility = View.VISIBLE
+            }
+            is Info -> {
+                val x = r.value()
+                if (x != null) { value.text = x; value.visibility = View.VISIBLE }
+            }
+        }
+    }
+
+    private fun activate(idx: Int, dir: Int) {
+        when (val r = rows.getOrNull(idx) ?: return) {
+            is Toggle -> { r.set(!r.get()); refresh() }
+            is Choice -> {
+                val n = r.labels.size
+                r.set(((r.index() + dir) % n + n) % n)
+                refresh()
+            }
+            is Action -> r.run()
+            is Info -> {}
+        }
+    }
+
+    private fun focusFirstRow() {
+        rowsBox.getChildAt(0)?.requestFocus()
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    private fun onOff(b: Boolean) = if (b) "On" else "Off"
+
+    // ------------------------------------------------------------------ content
+
+    private fun buildSections(): List<Section> {
+        val heights = listOf(480, 720, 1080, 1440, 2160)
+        val heightLabels = listOf("480p", "720p", "1080p (Full HD)", "1440p", "2160p (4K)")
+        val codecs = listOf("avc1", "vp9", "av01")
+        val codecLabels = listOf("H.264", "VP9", "AV1")
+        val steps = listOf(5, 10, 15, 20, 30, 60)
+
+        return listOf(
+            Section("Playback", "How videos play on this TV.", R.drawable.ic_cat_playback) {
+                listOf(
+                    Choice("Maximum quality", "Lower it if videos stall on a slow connection.",
+                        heightLabels, { heights.indexOf(Store.maxHeight).coerceAtLeast(0) }) { Store.maxHeight = heights[it] },
+                    Choice("Video format", "H.264 works on every TV. VP9 and AV1 look better if your TV can decode them.",
+                        codecLabels, { codecs.indexOf(Store.codec).coerceAtLeast(0) }) { Store.codec = codecs[it] },
+                    Choice("Left / right skips", "How far the remote's left and right buttons jump.",
+                        steps.map { "$it seconds" }, { steps.indexOf(Store.seekStep).coerceAtLeast(0) }) { Store.seekStep = steps[it] },
+                    Toggle("Autoplay next video", "Plays a similar video when one ends.", { Store.autoplay }) { Store.autoplay = it },
+                    Toggle("Skip sponsors and intros", "SponsorBlock: skips sponsor segments, intros and reminders.",
+                        { Store.sponsorBlock }) { Store.sponsorBlock = it },
+                    Toggle("Audio only", "Plays just the sound. Uses much less data; good for music and podcasts.",
+                        { Store.audioOnly }) { Store.audioOnly = it },
+                    Toggle("Show details before playing", "Opening a video shows its page first instead of playing right away.",
+                        { Store.showDetails }) { Store.showDetails = it },
+                )
+            },
+            Section("Home & recommendations", "What you see on the home screen and in lists.", R.drawable.ic_home) {
+                listOf(
+                    Toggle("Hide Shorts", "Leaves out vertical Shorts everywhere.", { Store.hideShorts }) { Store.hideShorts = it },
+                    Toggle("Hide watched videos", "Videos you finished don't show up again in recommendations.",
+                        { Store.hideWatched }) { Store.hideWatched = it },
+                    Toggle("Clearer titles and thumbnails", "DeArrow: community-written titles and thumbnails instead of clickbait.",
+                        { Store.deArrow }) { Store.deArrow = it },
+                    Action("Blocked channels", "Channels you chose \"Don't recommend\" for.",
+                        { Store.blockedChannels().size.let { if (it == 0) "None" else "$it" } }) { showBlocked() },
+                )
+            },
+            Section("Profiles", "Everyone gets their own history, subscriptions, playlists and settings.", R.drawable.ic_cat_profile) {
+                listOf(
+                    Action("Who's watching", "Switch to another profile.", { Profiles.current().name }) {
+                        ProfileUi.pick(this) { updateProfile(); refresh() }
+                    },
+                    Action("Manage profiles", "Add, rename or delete profiles, including kids profiles.",
+                        { "${Profiles.all().size}" }) { ProfileUi.manage(this) { updateProfile(); refresh() } },
+                    Action(if (Profiles.hasPin) "Change kids PIN" else "Set kids PIN",
+                        "Needed to leave a kids profile or open its settings.",
+                        { if (Profiles.hasPin) "Set" else "Not set" }) {
+                        val set = { ProfileUi.setPin(this) { refresh() } }
+                        if (Store.kids) ProfileUi.askPin(this) { set() } else set()
+                    },
+                )
+            },
+            Section("Phone & backup", "Use your phone on the same Wi-Fi as a keyboard-free remote for links, imports and backups.",
+                R.drawable.ic_cat_phone) {
+                PhoneServer.start()
+                val address = PhoneServer.address()
+                listOf(
+                    Info("Phone page", if (address != null) "Open this in your phone's browser. It works while LiteTV is open."
+                    else "No Wi-Fi or Ethernet address found.", { address ?: "Unavailable" }),
+                    Info("Code", "Enter it on the phone page once; your phone remembers it.", { Profiles.phoneCode }),
+                    Action("Make a new code", "Phones using the old code will need the new one.") {
+                        Profiles.newPhoneCode(); toast("New code made"); refresh()
+                    },
+                    Info("On the phone page you can", "Play a YouTube link on the TV • import subscriptions • download a backup • restore a backup"),
+                    Action("Import a file on this TV", "Google Takeout subscriptions.csv / .zip, NewPipe .json, or a LiteTV backup.") {
+                        runCatching { pickFile.launch(arrayOf("*/*")) }
+                            .onFailure { toast("This TV has no file picker. Use the phone page instead.") }
+                    },
+                )
+            },
+            Section("Privacy", "Everything is stored only on this TV. There's no Google account.", R.drawable.ic_cat_privacy) {
+                listOf(
+                    Action("Clear watch history", "Also resets \"For you\" recommendations.", { "${Store.history().size} videos" }) {
+                        confirm("Clear watch history?", "This can't be undone.") { Store.clearHistory(); toast("Watch history cleared"); refresh() }
+                    },
+                    Action("Clear search history", "Removes recent searches.", { "${Store.recentSearches().size}" }) {
+                        Store.clearSearches(); toast("Search history cleared"); refresh()
+                    },
+                )
+            },
+            Section("About", "LiteTV: a fast, light YouTube app for TVs.", R.drawable.ic_cat_info) {
+                listOf(
+                    Info("Version", "", { BuildConfig.VERSION_NAME }),
+                    Action("Check for updates", "Updates come from the GitHub releases page.") {
+                        lifecycleScope.launch { Updater.checkNow(this@SettingsActivity) }
+                    },
+                    Info("Source code", "github.com/${BuildConfig.GITHUB_REPO}"),
+                    Info("License", "Free software under the GNU GPL v3. Uses NewPipe Extractor, SponsorBlock, Return YouTube Dislike and DeArrow."),
+                )
+            },
+        )
+    }
+
+    private fun confirm(title: String, msg: String, onYes: () -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+            .setPositiveButton("Yes") { _, _ -> onYes() }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showBlocked() {
+        val blocked = Store.blockedChannels()
+        if (blocked.isEmpty()) {
+            toast("No blocked channels. Long-press a video → \"Don't recommend this channel\".")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Select a channel to recommend it again")
+            .setItems(blocked.map { it.title }.toTypedArray()) { _, w ->
+                Store.setBlocked(blocked[w], false)
+                toast("${blocked[w].title} can be recommended again")
+                refresh()
+            }
+            .setPositiveButton("Done", null)
+            .show()
+    }
+
+    private fun importFromUri(uri: Uri) {
+        lifecycleScope.launch {
+            val bytes = withContext(Dispatchers.IO) { runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes() } } }
+                .getOrElse { toast("Couldn't read the file: ${it.message}"); return@launch }
+            if (Backup.isBackup(bytes)) {
+                confirm("Restore backup?", "This replaces all history, subscriptions, playlists, profiles and settings on this TV.") {
+                    runCatching { Backup.restore(bytes) }
+                        .onSuccess { toast("Backup restored"); updateProfile(); refresh() }
+                        .onFailure { toast("Restore failed: ${it.message}") }
+                }
+                return@launch
+            }
+            val msg = withContext(Dispatchers.IO) {
+                runCatching { "Imported ${Importer.import(bytes)} new channels" }.getOrElse { "Import failed: ${it.message}" }
+            }
+            toast(msg)
+        }
+    }
+}
