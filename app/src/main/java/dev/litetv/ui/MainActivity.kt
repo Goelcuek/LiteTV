@@ -200,7 +200,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun showGrid(items: List<Card>, empty: String) {
-        list.layoutManager = GridLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
         list.adapter = gridAdapter
         gridAdapter.submit(items)
         if (items.isEmpty()) showMessage(empty) else message.visibility = View.GONE
@@ -318,7 +318,7 @@ class MainActivity : ComponentActivity() {
 
     // ---- Subscriptions feed ----
     private fun showSubs() {
-        list.layoutManager = GridLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
         gridAdapter.submit(emptyList())
         list.adapter = gridAdapter
         val subs = Store.subscriptions()

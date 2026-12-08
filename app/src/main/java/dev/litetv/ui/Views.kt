@@ -17,3 +17,62 @@ class Frame169 @JvmOverloads constructor(
         )
     }
 }
+
+/**
+ * Horizontal row of cards that copes with a held-down D-pad: if the next card isn't laid out
+ * yet (the row can't scroll as fast as the key repeats), focus stays put and the row scrolls
+ * to it, instead of Android picking some other card far away. At the last card focus stops.
+ */
+class RowLayoutManager(ctx: android.content.Context) :
+    androidx.recyclerview.widget.LinearLayoutManager(ctx, HORIZONTAL, false) {
+
+    override fun onInterceptFocusSearch(focused: android.view.View, direction: Int): android.view.View? {
+        val dir = when (direction) {
+            android.view.View.FOCUS_RIGHT -> 1
+            android.view.View.FOCUS_LEFT -> -1
+            else -> return null
+        }
+        val rv = focused.parent as? androidx.recyclerview.widget.RecyclerView
+        val item = (if (rv != null) focused else null) ?: return null
+        val pos = getPosition(item)
+        if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return null
+        val next = pos + dir
+        if (next >= itemCount) return focused          // last card: stay here
+        if (next < 0) return null                      // first card: let Left go to the menu
+        if (findViewByPosition(next) == null) {
+            scrollToPosition(next)
+            return focused                             // wait until it's laid out
+        }
+        return null
+    }
+}
+
+/** Same idea as [RowLayoutManager] for grids: holding Up/Down/Left/Right never makes focus jump. */
+class GridKeepFocusLayoutManager(ctx: android.content.Context, span: Int) :
+    androidx.recyclerview.widget.GridLayoutManager(ctx, span) {
+
+    override fun onInterceptFocusSearch(focused: android.view.View, direction: Int): android.view.View? {
+        if (focused.parent !is androidx.recyclerview.widget.RecyclerView) return null
+        val pos = getPosition(focused)
+        if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return null
+        val next = when (direction) {
+            android.view.View.FOCUS_DOWN -> pos + spanCount
+            android.view.View.FOCUS_UP -> pos - spanCount
+            android.view.View.FOCUS_RIGHT -> if (pos % spanCount == spanCount - 1) return null else pos + 1
+            android.view.View.FOCUS_LEFT -> if (pos % spanCount == 0) return null else pos - 1
+            else -> return null
+        }
+        if (next < 0) return null                                   // top row: go to whatever is above
+        if (next >= itemCount) {
+            // Bottom of the list: stay (more items may be loading); a partial last row is fine.
+            val lastRowStart = (itemCount - 1) / spanCount * spanCount
+            return if (direction == android.view.View.FOCUS_DOWN && pos < lastRowStart) findViewByPosition(itemCount - 1) ?: focused
+            else focused
+        }
+        if (findViewByPosition(next) == null) {
+            scrollToPosition(next)
+            return focused
+        }
+        return null
+    }
+}

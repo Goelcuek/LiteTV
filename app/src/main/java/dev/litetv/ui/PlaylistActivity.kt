@@ -53,7 +53,7 @@ class PlaylistActivity : ComponentActivity() {
             adapter.items.firstOrNull()?.let { playFrom(it) }
         }
 
-        list.layoutManager = GridLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
         list.itemAnimator = null
         list.adapter = adapter
         list.onNearEnd { loadMore() }

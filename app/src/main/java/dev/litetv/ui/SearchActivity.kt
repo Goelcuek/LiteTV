@@ -87,7 +87,7 @@ class SearchActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         message = findViewById(R.id.message)
 
-        list.layoutManager = GridLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
         list.itemAnimator = null
         list.adapter = adapter
         list.onNearEnd { loadMore() }

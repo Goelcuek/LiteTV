@@ -156,7 +156,7 @@ class PlayerActivity : ComponentActivity() {
             fixedWidthPx = (200 * resources.displayMetrics.density).toInt()
         )
         findViewById<RecyclerView>(R.id.up_next_list).apply {
-            layoutManager = LinearLayoutManager(this@PlayerActivity, LinearLayoutManager.HORIZONTAL, false)
+            layoutManager = dev.litetv.ui.RowLayoutManager(this@PlayerActivity)
             adapter = upNextAdapter
             itemAnimator = null
         }

@@ -193,7 +193,7 @@ class RowAdapter(
         )
 
         init {
-            list.layoutManager = LinearLayoutManager(v.context, LinearLayoutManager.HORIZONTAL, false).apply {
+            list.layoutManager = RowLayoutManager(v.context).apply {
                 initialPrefetchItemCount = 5
             }
             list.setRecycledViewPool(pool)

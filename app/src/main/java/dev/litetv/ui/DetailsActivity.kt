@@ -62,7 +62,7 @@ class DetailsActivity : ComponentActivity() {
 
         val relatedList = findViewById<RecyclerView>(R.id.related)
         val cardWidth = (200 * resources.displayMetrics.density).toInt()
-        relatedList.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        relatedList.layoutManager = RowLayoutManager(this)
         relatedList.adapter = CardAdapter({ Nav.open(this, it) }, { Nav.menu(this, it) }, fixedWidthPx = cardWidth)
             .also { relatedAdapter = it }
         relatedList.itemAnimator = null
