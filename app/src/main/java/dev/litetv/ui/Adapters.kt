@@ -70,9 +70,11 @@ class CardAdapter(
                 onLongClick?.invoke(c); onLongClick != null
             }
             v.setOnFocusChangeListener { view, has ->
-                val s = if (has) 1.06f else 1f
-                view.animate().scaleX(s).scaleY(s).setDuration(120).start()
-                view.elevation = if (has) 8f else 0f
+                // Zoom the selected card and lift it above its neighbours.
+                val s = if (has) 1.1f else 1f
+                view.animate().scaleX(s).scaleY(s).setDuration(130).start()
+                view.translationZ = if (has) 16f else 0f
+                title.setTypeface(null, if (has) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             }
         }
 

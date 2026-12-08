@@ -48,6 +48,7 @@ import dev.litetv.net.SponsorBlock
 import dev.litetv.tv.TvHome
 import dev.litetv.ui.CardAdapter
 import dev.litetv.ui.ChannelActivity
+import dev.litetv.ui.CommentsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -135,6 +136,10 @@ class PlayerActivity : ComponentActivity() {
 
         findViewById<View>(R.id.btn_quality).setOnClickListener { showQualityDialog() }
         findViewById<View>(R.id.btn_speed).setOnClickListener { showSpeedDialog() }
+        findViewById<View>(R.id.btn_comments).apply {
+            visibility = if (Store.kids) View.GONE else View.VISIBLE
+            setOnClickListener { showComments() }
+        }
         captionsBtn.setOnClickListener { showCaptionsDialog() }
         audioBtn.setOnClickListener { showAudioDialog() }
         findViewById<View>(R.id.btn_channel).setOnClickListener {
@@ -497,6 +502,7 @@ class PlayerActivity : ComponentActivity() {
         if (v?.subtitles?.isNotEmpty() == true) items += "Captions"
         if ((v?.audioChoices?.size ?: 0) > 1) items += "Audio language"
         if (v?.chapters?.isNotEmpty() == true) items += "Chapters"
+        if (!Store.kids && v?.live == false) items += "Comments"
         items += "Audio only: " + if (Store.audioOnly) "On" else "Off"
         items += "Sleep timer: " + sleepLabel()
         items += "SponsorBlock: " + if (Store.sponsorBlock) "On" else "Off"
@@ -507,6 +513,7 @@ class PlayerActivity : ComponentActivity() {
                 items[w] == "Captions" -> showCaptionsDialog()
                 items[w] == "Audio language" -> showAudioDialog()
                 items[w] == "Chapters" -> showChaptersDialog()
+                items[w] == "Comments" -> showComments()
                 items[w].startsWith("Audio only") -> toggleAudioOnly()
                 items[w].startsWith("Sleep timer") -> showSleepDialog()
                 items[w].startsWith("SponsorBlock") -> {
@@ -591,6 +598,13 @@ class PlayerActivity : ComponentActivity() {
                 p.trackSelectionParameters = params.build()
             }
             .show()
+    }
+
+    /** Comments over the video; it keeps playing behind them. */
+    private fun showComments() {
+        val u = video?.url ?: url ?: return
+        playerView.hideController()
+        CommentsDialog.show(this, u)
     }
 
     // ---------------------------------------------------------------- chapters

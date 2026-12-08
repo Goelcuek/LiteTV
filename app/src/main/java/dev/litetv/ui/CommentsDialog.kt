@@ -41,6 +41,9 @@ object CommentsDialog {
 
         val dialog = AlertDialog.Builder(a).setTitle("Comments").setView(scroll)
             .setPositiveButton("Close", null).show()
+        // Large enough to read from the sofa: most of the screen.
+        val dm = a.resources.displayMetrics
+        dialog.window?.setLayout((dm.widthPixels * 0.72f).toInt(), (dm.heightPixels * 0.86f).toInt())
         val comments = Repo.Comments(url)
         var busy = false
 
@@ -97,7 +100,7 @@ object CommentsDialog {
         sb.append("\n").append(c.text)
         return TextView(a).apply {
             text = sb
-            textSize = 16f
+            textSize = 18f
             setTextColor(ContextCompat.getColor(a, R.color.text))
             setLineSpacing(0f, 1.1f)
             isFocusable = true
