@@ -74,9 +74,14 @@ class GlassPainter(private val host: View) {
     private var effectKey = ""
     private var recording = false
 
-    /** Redraw when what's behind changed (scrolled, a picture loaded); otherwise nothing extra. */
+    /**
+     * Re-record the backdrop on every frame the window draws (as BlurView does). Lists scroll by
+     * moving their children's display lists without marking anything dirty, so a backdrop that
+     * waits for "dirty" shows stale or half-updated content. Invalidating here doesn't schedule
+     * extra frames (the window is already about to draw), so an idle screen costs nothing.
+     */
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        if (on && live() && (source?.isDirty == true || moved)) host.invalidate()
+        if (on && live()) host.invalidate()
         moved = false
         true
     }
