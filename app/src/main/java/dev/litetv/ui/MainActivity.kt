@@ -206,10 +206,18 @@ class MainActivity : ComponentActivity() {
         Section.LIBRARY -> showLibrary()
     }
 
+    /** Glass TV menu: the content runs underneath it. Rows indent themselves; other lists get padding. */
+    private fun fitUnderNav() {
+        if (phone || Store.theme != 1) return
+        val lead = (if (list.adapter is RowAdapter) 16 else 88) * resources.displayMetrics.density
+        list.setPaddingRelative(lead.toInt(), list.paddingTop, list.paddingEnd, list.paddingBottom)
+    }
+
     /** Liquid glass theme: the bars (phone) or the side menu (TV) become real glass over the content. */
     private fun setUpGlass() {
-        if (Store.theme != 1) return
         val d = resources.displayMetrics.density
+        rowLeadPx = if (!phone && Store.theme == 1) (72 * d).toInt() else 0
+        if (Store.theme != 1) return
         val live = GlassPainter.SUPPORTED
         if (phone) {
             val top = findViewById<GlassFrameLayout>(R.id.top_glass)
@@ -220,13 +228,20 @@ class MainActivity : ComponentActivity() {
             }
             bar.glass.radiusPx = 32 * d
             bar.clipToOutline = true
+            // Top: black fading out over the feed, with round glass buttons (no bar).
+            top.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.top_fade_black)
+            top.layoutParams = top.layoutParams.apply { height = (72 * d).toInt() }
             if (live) {
-                top.background = null
-                top.glass.apply { source = list; tint = 0x8C000000.toInt(); rim = false; pageColor = 0xFF000000.toInt(); on = true }
                 bar.background = null
-                bar.glass.apply { source = list; tint = 0x59161618; pageColor = 0xFF000000.toInt(); on = true }
+                bar.glass.apply { source = list; tint = 0x8C1C1C1E.toInt(); blurDp = 22f; pageColor = 0xFF000000.toInt(); on = true }
             }
-        } else if (live) {
+        } else {
+            // Content slides under the side menu so there is something behind the glass.
+            findViewById<View>(R.id.content_frame).layoutParams =
+                (findViewById<View>(R.id.content_frame).layoutParams as android.widget.FrameLayout.LayoutParams).apply { marginStart = 0 }
+            fitUnderNav()
+        }
+        if (!phone && live) {
             val side = nav as GlassLinearLayout
             side.background = null
             side.glass.apply {
@@ -304,7 +319,7 @@ class MainActivity : ComponentActivity() {
         val libs = setOf(Section.LATER, Section.PLAYLISTS, Section.HISTORY)
         navViews.forEach { (k, v) ->
             v.isActivated = k == s || (phone && k == Section.LIBRARY && s in libs)
-            if (phone) v.alpha = if (v.isActivated) 1f else 0.6f
+            if (phone && Store.theme != 1) v.alpha = if (v.isActivated) 1f else 0.6f
         }
         job?.cancel()
         message.visibility = View.GONE
@@ -328,6 +343,7 @@ class MainActivity : ComponentActivity() {
     private fun showGrid(items: List<Card>, empty: String) {
         list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 112))
         list.adapter = gridAdapter
+        fitUnderNav()
         gridAdapter.submit(items)
         if (items.isEmpty()) showMessage(empty) else message.visibility = View.GONE
     }
@@ -336,6 +352,7 @@ class MainActivity : ComponentActivity() {
     private fun showHome() {
         list.layoutManager = feedLayout()
         list.adapter = rowAdapter
+        fitUnderNav()
         if (homeLoaded) return
         homeLoaded = true
         homeSig = homeSignature()
@@ -421,6 +438,7 @@ class MainActivity : ComponentActivity() {
     private fun showLibrary() {
         list.layoutManager = feedLayout()
         list.adapter = libraryAdapter
+        fitUnderNav()
         val history = Store.history()
         val rows = listOfNotNull(
             history.filter { it.positionMs > 15_000 }.take(20).takeIf { it.isNotEmpty() }?.let { Row(LIB_CONTINUE, it) },
@@ -450,6 +468,7 @@ class MainActivity : ComponentActivity() {
     private fun showTopic(s: Section, t: Topic) {
         list.layoutManager = feedLayout()
         list.adapter = t.adapter
+        fitUnderNav()
         if (t.loaded) return
         t.loaded = true
         val order = t.rows.map { it.first }
@@ -501,6 +520,7 @@ class MainActivity : ComponentActivity() {
         list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 112))
         gridAdapter.submit(emptyList())
         list.adapter = gridAdapter
+        fitUnderNav()
         val subs = Store.subscriptions()
         if (subs.isEmpty()) {
             showMessage("No subscriptions yet.\nOpen a channel and choose Subscribe,\nor import them in Settings.")

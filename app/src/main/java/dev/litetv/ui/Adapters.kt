@@ -48,16 +48,19 @@ class CardAdapter(
         val v = LayoutInflater.from(parent.context)
             .inflate(if (phone) R.layout.item_card_phone else R.layout.item_card, parent, false)
         if (fixedWidthPx > 0) v.layoutParams = v.layoutParams.apply { width = fixedWidthPx }
-        if (phone) {
+        val glassTv = !phone && dev.litetv.data.Store.theme == 1
+        if (phone || glassTv) {
             val d = v.resources.displayMetrics.density
             // Rounded pictures with room around them.
             v.findViewById<View>(R.id.thumb_frame).apply {
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, o: android.graphics.Outline) =
-                        o.setRoundRect(0, 0, view.width, view.height, 14 * d)
+                        o.setRoundRect(0, 0, view.width, view.height, (if (phone) 14 else 11) * d)
                 }
                 clipToOutline = true
             }
+        }
+        if (phone) {
             if (dev.litetv.data.Store.cardSize == 0) {
                 // Two small cards side by side: no avatar, tighter text, so titles aren't squeezed.
                 v.findViewById<View>(R.id.avatar).visibility = View.GONE
@@ -249,6 +252,17 @@ class FeedAdapter(
     }
 }
 
+/** Space at the start of every row, so cards can slide under the TV's glass side menu. */
+var rowLeadPx = 0
+
+private fun applyLead(row: View) {
+    if (rowLeadPx == 0) return
+    val title = row.findViewById<View>(R.id.row_title)
+    (title.layoutParams as ViewGroup.MarginLayoutParams).marginStart += rowLeadPx
+    val rv = row.findViewById<View>(R.id.row_list)
+    rv.setPaddingRelative(rv.paddingStart + rowLeadPx, rv.paddingTop, rv.paddingEnd, rv.paddingBottom)
+}
+
 class RowAdapter(
     private val onClick: (Card) -> Unit,
     private val onLongClick: (Card) -> Unit,
@@ -287,7 +301,7 @@ class RowAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inf = LayoutInflater.from(parent.context)
         return if (viewType == 1) HeroVH(inf.inflate(R.layout.item_hero, parent, false))
-        else RowVH(inf.inflate(R.layout.item_row, parent, false))
+        else RowVH(inf.inflate(R.layout.item_row, parent, false).also { applyLead(it) })
     }
 
     override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {

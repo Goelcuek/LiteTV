@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Frosted side menu (shown where live blur isn't available): smoky glass with a sheen and a lit edge. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape><solid android:color="#F20A0A0C" /></shape></item>
-    <item android:gravity="end" android:width="1dp"><shape><solid android:color="#26FFFFFF" /></shape></item>
+    <item><shape><gradient android:angle="0" android:startColor="#E6141417" android:endColor="#B81C1C21" /></shape></item>
+    <item><shape><gradient android:angle="270" android:startColor="#1AFFFFFF" android:centerColor="#05FFFFFF" android:endColor="#00FFFFFF" /></shape></item>
+    <item android:gravity="end" android:width="1dp"><shape><gradient android:angle="270" android:startColor="#66FFFFFF" android:centerColor="#1FFFFFFF" android:endColor="#40FFFFFF" /></shape></item>
 </layer-list>

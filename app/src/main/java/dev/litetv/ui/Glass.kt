@@ -52,6 +52,15 @@ class GlassPainter(private val host: View) {
     /** Directional rim highlight. */
     var rim = true
 
+    /** Frost: how much what's behind is blurred (dp). More = calmer, easier to read on top. */
+    var blurDp = 18f
+
+    /** How far in from the rim the glass bends what's behind (dp). */
+    var lensDp = 16f
+
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var sheenFor = 0
+
     private val d = host.resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * d }
@@ -99,6 +108,12 @@ class GlassPainter(private val host: View) {
         if (live() && c.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) drawBackdrop(c, w, h)
         fill.color = tint
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
+        // Soft light across the top half, like a curved glass surface.
+        if (sheenFor != h) {
+            sheenFor = h
+            sheen.shader = LinearGradient(0f, 0f, 0f, h * 0.6f, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, w.toFloat(), h * 0.6f, sheen)
         if (rim) {
             val key = (w.toLong() shl 32) or h.toLong()
             if (key != rimFor) {
@@ -136,7 +151,7 @@ class GlassPainter(private val host: View) {
             recording = false
             n.endRecording()
         }
-        val key = "$nw/$nh/$radiusPx"
+        val key = "$nw/$nh/$radiusPx/$blurDp/$lensDp"
         if (key != effectKey) {
             effectKey = key
             n.setRenderEffect(effect(w * SCALE, h * SCALE, pad * SCALE, radiusPx * SCALE))
@@ -151,17 +166,17 @@ class GlassPainter(private val host: View) {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun effect(gw: Float, gh: Float, origin: Float, r: Float): RenderEffect {
         val vivid = RenderEffect.createColorFilterEffect(
-            ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
+            ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.6f) })
         )
-        val blur = RenderEffect.createBlurEffect(BLUR_DP * d * SCALE, BLUR_DP * d * SCALE, Shader.TileMode.CLAMP)
+        val blur = RenderEffect.createBlurEffect(blurDp * d * SCALE, blurDp * d * SCALE, Shader.TileMode.CLAMP)
         val frosted = RenderEffect.createChainEffect(blur, vivid) // colour first, then blur
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return frosted
         val lens = RuntimeShader(LENS).apply {
             setFloatUniform("size", gw, gh)
             setFloatUniform("origin", origin, origin)
             setFloatUniform("radius", r.coerceAtMost(minOf(gw, gh) / 2))
-            setFloatUniform("refractionHeight", LENS_DP * d * SCALE)
-            setFloatUniform("refractionAmount", LENS_DP * d * SCALE)
+            setFloatUniform("refractionHeight", lensDp * d * SCALE)
+            setFloatUniform("refractionAmount", lensDp * d * SCALE)
         }
         return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(lens, "content"), frosted)
     }
@@ -169,8 +184,6 @@ class GlassPainter(private val host: View) {
     companion object {
         val SUPPORTED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         private const val SCALE = 1 / 3f
-        private const val BLUR_DP = 8f
-        private const val LENS_DP = 24f
         private const val PAD_DP = 28f
 
         /** Rounded-rectangle lens: near the rim, pixels are pulled from further inside. */

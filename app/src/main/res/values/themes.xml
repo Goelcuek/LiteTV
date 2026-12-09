@@ -8,6 +8,7 @@
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="ltCardBg">@drawable/card_bg</item>
+        <item name="ltCardFg">@drawable/card_fg</item>
         <item name="ltPillBg">@drawable/pill_bg</item>
         <item name="ltNavBg">@drawable/nav_bg</item>
         <item name="ltNavPanelBg">@drawable/nav_panel_bg</item>
@@ -27,6 +28,7 @@
         <item name="ltTabText">@color/nav_text</item>
         <item name="ltSwitchTrack">@drawable/switch_track</item>
         <item name="ltRoundButton">@drawable/round_button_classic</item>
+        <item name="ltTopIconBg">?android:attr/selectableItemBackgroundBorderless</item>
     </style>
 
     <!-- Liquid glass: frosted see-through surfaces over a soft colour glow -->
@@ -34,6 +36,7 @@
         <item name="android:windowBackground">@drawable/glass_window</item>
         <item name="android:colorPrimaryDark">#000000</item>
         <item name="ltCardBg">@drawable/glass_card</item>
+        <item name="ltCardFg">@android:color/transparent</item>
         <item name="ltPillBg">@drawable/glass_pill</item>
         <item name="ltNavBg">@drawable/glass_nav</item>
         <item name="ltNavPanelBg">@drawable/glass_panel</item>
@@ -53,6 +56,7 @@
         <item name="ltTabText">@color/glass_tab_text</item>
         <item name="ltSwitchTrack">@drawable/switch_track_ios</item>
         <item name="ltRoundButton">@drawable/round_button_glass</item>
+        <item name="ltTopIconBg">@drawable/round_button_glass</item>
     </style>
 
     <style name="Theme.LiteTV.Player">
@@ -61,6 +65,7 @@
 
     <style name="Theme.LiteTV.Player.Glass">
         <item name="ltCardBg">@drawable/glass_card</item>
+        <item name="ltCardFg">@android:color/transparent</item>
         <item name="ltPillBg">@drawable/glass_pill_video</item>
         <item name="ltNavBg">@drawable/glass_nav</item>
         <item name="ltNavPanelBg">@drawable/glass_panel</item>
@@ -80,6 +85,7 @@
         <item name="ltTabText">@color/glass_tab_text</item>
         <item name="ltSwitchTrack">@drawable/switch_track_ios</item>
         <item name="ltRoundButton">@drawable/round_button_glass</item>
+        <item name="ltTopIconBg">@drawable/round_button_glass</item>
     </style>
 
     <!-- Phone player action chips -->
@@ -89,7 +95,8 @@
         <item name="android:layout_marginEnd">8dp</item>
         <item name="android:gravity">center</item>
         <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:drawablePadding">7dp</item>
         <item name="android:background">?attr/ltPhoneChipBg</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
@@ -126,12 +133,13 @@
     </style>
 
     <style name="TopIcon">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:padding">12dp</item>
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:padding">11dp</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
-        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:background">?attr/ltTopIconBg</item>
     </style>
 
     <style name="NavItem">

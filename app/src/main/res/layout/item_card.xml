@@ -10,11 +10,12 @@
     android:padding="6dp">
 
     <dev.litetv.ui.Frame169
+        android:id="@+id/thumb_frame"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/surface"
         android:duplicateParentState="true"
-        android:foreground="@drawable/card_fg">
+        android:foreground="?attr/ltCardFg">
 
         <ImageView
             android:id="@+id/thumb"

@@ -45,6 +45,8 @@ class PhonePlayerUi(
         fun showOptions()
         fun toggleAudioOnly()
         fun currentPositionMs(): Long
+        fun playerView(): View
+        fun videoView(): View?
     }
 
     private val d = a.resources.displayMetrics.density
@@ -80,10 +82,10 @@ class PhonePlayerUi(
         val more = icon(R.drawable.ic_more_vert).apply { setOnClickListener { hooks.showOptions() } }
         fullBtn.setOnClickListener { setFullscreen(portrait) }
         val m = (8 * d).toInt()
-        overlay.addView(back, FrameLayout.LayoutParams(size(), size(), Gravity.TOP or Gravity.START).apply { setMargins(m, m, m, m) })
+        overlay.addView(glassy(back), FrameLayout.LayoutParams(size(), size(), Gravity.TOP or Gravity.START).apply { setMargins(m, m, m, m) })
         val right = LinearLayout(a).apply {
-            addView(more, LinearLayout.LayoutParams(size(), size()).apply { marginEnd = m })
-            addView(fullBtn, LinearLayout.LayoutParams(size(), size()))
+            addView(glassy(more), LinearLayout.LayoutParams(size(), size()).apply { marginEnd = m })
+            addView(glassy(fullBtn), LinearLayout.LayoutParams(size(), size()))
         }
         overlay.addView(right, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(m, m, m, m) })
         videoArea.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -109,6 +111,23 @@ class PhonePlayerUi(
         val p = (10 * d).toInt()
         setPadding(p, p, p, p)
         isClickable = true
+    }
+
+    /** Liquid glass: the button is a glass bead over the playing video (Android 12+, texture video). */
+    private fun glassy(btn: ImageView): View {
+        if (dev.litetv.data.Store.theme != 1) return btn
+        val g = dev.litetv.ui.GlassFrameLayout(a)
+        val live = dev.litetv.ui.GlassPainter.SUPPORTED && hooks.videoView() is android.view.TextureView
+        btn.background = null
+        g.isClickable = false
+        g.addView(btn, FrameLayout.LayoutParams(-1, -1))
+        if (live) g.glass.apply {
+            source = hooks.playerView(); radiusPx = size() / 2f; tint = 0x33000000; blurDp = 10f; lensDp = 8f
+            pageColor = 0xFF000000.toInt(); on = true
+        } else {
+            g.setBackgroundResource(R.drawable.glass_round_video)
+        }
+        return g
     }
 
     /** Lays the screen out for the current orientation (call on every configuration change). */
@@ -169,7 +188,8 @@ class PhonePlayerUi(
         v<TextView>(R.id.pi_channel).text = ""
         v<TextView>(R.id.pi_subs).text = ""
         v<TextView>(R.id.pi_desc).visibility = View.GONE
-        v<TextView>(R.id.pi_likes).text = "👍"
+        v<TextView>(R.id.pi_likes).text = "Like"
+        v<View>(R.id.pi_dislikes).visibility = View.GONE
         v<ImageView>(R.id.pi_avatar).setImageDrawable(null)
         list.scrollToPosition(0)
     }
@@ -179,12 +199,13 @@ class PhonePlayerUi(
         v<TextView>(R.id.pi_title).text = x.title
         v<TextView>(R.id.pi_meta).text = listOfNotNull(
             x.views.takeIf { it >= 0 }?.let { Fmt.views(it, x.live) },
-            x.date,
+            Fmt.ago(x.date),
         ).joinToString("  ·  ") + "  ...more"
         v<TextView>(R.id.pi_channel).text = x.uploader
         v<TextView>(R.id.pi_subs).text = x.uploaderSubs.takeIf { it >= 0 }?.let { Fmt.count(it) + " subscribers" } ?: ""
         v<ImageView>(R.id.pi_avatar).load(x.uploaderAvatar) { transformations(CircleCropTransformation()) }
-        v<TextView>(R.id.pi_likes).text = if (x.likes >= 0) "👍  " + Fmt.count(x.likes) else "👍"
+        v<TextView>(R.id.pi_likes).text = if (x.likes >= 0) Fmt.count(x.likes) else "Like"
+        v<View>(R.id.pi_dislikes).visibility = View.GONE
         v<TextView>(R.id.pi_desc).apply {
             text = x.description
             visibility = if (x.description.isBlank()) View.GONE else View.VISIBLE
@@ -196,8 +217,8 @@ class PhonePlayerUi(
 
     fun showDislikes(dislikes: Long) {
         val x = video ?: return
-        val likes = if (x.likes >= 0) "👍  " + Fmt.count(x.likes) else "👍"
-        v<TextView>(R.id.pi_likes).text = "$likes   |   👎  " + Fmt.count(dislikes)
+        if (x.likes < 0 && dislikes < 0) return
+        v<TextView>(R.id.pi_dislikes).apply { text = Fmt.count(dislikes); visibility = View.VISIBLE }
     }
 
     fun setRelated(related: List<Card>) {
@@ -207,8 +228,8 @@ class PhonePlayerUi(
 
     private fun updateButtons() {
         val x = video
-        v<TextView>(R.id.pi_save).text = if (x != null && Store.isLater(x.url)) "Saved ✓" else "Save"
-        v<TextView>(R.id.pi_audio).text = if (Store.audioOnly) "Audio only ✓" else "Audio only"
+        v<TextView>(R.id.pi_save).text = if (x != null && Store.isLater(x.url)) "Saved" else "Save"
+        v<TextView>(R.id.pi_audio).text = if (Store.audioOnly) "Audio on" else "Audio only"
         val sub = v<TextView>(R.id.pi_subscribe)
         val ch = x?.uploaderUrl
         sub.visibility = if (ch == null || Store.kids) View.GONE else View.VISIBLE

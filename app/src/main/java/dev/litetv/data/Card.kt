@@ -118,6 +118,24 @@ fun InfoItem.toCard(): Card? = when (this) {
 }
 
 object Fmt {
+    /** "2026-12-07T08:43:48-08:00" → "2 days ago"; anything else is shown as given. */
+    fun ago(date: String?): String? {
+        if (date.isNullOrBlank()) return null
+        val t = runCatching { java.time.OffsetDateTime.parse(date).toInstant() }
+            .recoverCatching { java.time.LocalDate.parse(date.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant() }
+            .getOrNull() ?: return date
+        val s = java.time.Duration.between(t, java.time.Instant.now()).seconds.coerceAtLeast(0)
+        fun u(n: Long, w: String) = "$n $w${if (n == 1L) "" else "s"} ago"
+        return when {
+            s < 3600 -> u((s / 60).coerceAtLeast(1), "minute")
+            s < 86400 -> u(s / 3600, "hour")
+            s < 7 * 86400 -> u(s / 86400, "day")
+            s < 30 * 86400 -> u(s / (7 * 86400), "week")
+            s < 365 * 86400 -> u(s / (30 * 86400), "month")
+            else -> u(s / (365 * 86400), "year")
+        }
+    }
+
     fun duration(sec: Long): String {
         if (sec <= 0) return ""
         val h = sec / 3600

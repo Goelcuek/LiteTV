@@ -103,10 +103,20 @@ class PlayerActivity : ComponentActivity() {
         dev.litetv.ui.Device.applyTheme(this, player = true)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
+        if (!dev.litetv.ui.Device.isTv(this) && Store.theme == 1 && dev.litetv.ui.GlassPainter.SUPPORTED) {
+            // Liquid glass on phones: a texture-drawn player, so the glass buttons can see the video.
+            val old = findViewById<View>(R.id.player)
+            val parent = old.parent as android.view.ViewGroup
+            val i = parent.indexOfChild(old)
+            val lp = old.layoutParams
+            parent.removeViewAt(i)
+            parent.addView(layoutInflater.inflate(R.layout.player_texture, parent, false), i, lp)
+        }
         playerView = findViewById(R.id.player)
         // Seeking on the focused progress bar uses the same step as left/right.
         timeBar = playerView.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)
         timeBar?.setKeyTimeIncrement(Store.seekStep * 1000L)
+        compactPhoneControls()
         timeBar?.addListener(object : TimeBar.OnScrubListener {
             override fun onScrubStart(tb: TimeBar, position: Long) = showPreview(position, 0)
             override fun onScrubMove(tb: TimeBar, position: Long) = showPreview(position, 0)
@@ -193,6 +203,8 @@ class PlayerActivity : ComponentActivity() {
                     override fun showOptions() = this@PlayerActivity.showOptions()
                     override fun toggleAudioOnly() = this@PlayerActivity.toggleAudioOnly()
                     override fun currentPositionMs() = player?.currentPosition ?: 0L
+                    override fun playerView(): View = playerView
+                    override fun videoView(): View? = playerView.videoSurfaceView
                 },
             )
         }
@@ -1004,6 +1016,18 @@ class PlayerActivity : ComponentActivity() {
         val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** Phones: smaller centre buttons, no gear (Quality & more covers it), quiet white seek bar. */
+    private fun compactPhoneControls() {
+        if (dev.litetv.ui.Device.isTv(this)) return
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_center_controls)?.apply { scaleX = 0.72f; scaleY = 0.72f }
+        timeBar?.apply {
+            setPlayedColor(0xFFFFFFFF.toInt()); setScrubberColor(0xFFFFFFFF.toInt())
+            setBufferedColor(0x66FFFFFF); setUnplayedColor(0x33FFFFFF)
+            setAdMarkerColor(0x99FFFFFF.toInt()); setPlayedAdMarkerColor(0x66000000)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

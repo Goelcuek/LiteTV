@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass bead over video where live blur isn't available: smoky body, sheen and a lit rim. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><gradient android:angle="315" android:startColor="#B3FFFFFF" android:centerColor="#26FFFFFF" android:endColor="#73FFFFFF" /></shape></item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape android:shape="oval"><gradient android:angle="270" android:startColor="#802C2C30" android:endColor="#99101012" /></shape></item>
+</layer-list>

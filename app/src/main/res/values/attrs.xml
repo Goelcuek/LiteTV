@@ -21,4 +21,6 @@
     <attr name="ltTabText" format="reference|color" />
     <attr name="ltSwitchTrack" format="reference" />
     <attr name="ltRoundButton" format="reference" />
+    <attr name="ltTopIconBg" format="reference" />
+    <attr name="ltCardFg" format="reference" />
 </resources>
