@@ -207,6 +207,7 @@ class PlayerActivity : ComponentActivity() {
                     override fun videoView(): View? = playerView.videoSurfaceView
                 },
             )
+            phoneUi?.glassPills(findViewById(R.id.top_buttons))
         }
         findViewById<View>(R.id.btn_cancel_next).setOnClickListener { cancelCountdown() }
 
@@ -1026,10 +1027,10 @@ class PlayerActivity : ComponentActivity() {
         val d = resources.displayMetrics.density
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.apply {
             setBackgroundColor(0)
-            layoutParams = layoutParams.apply { height = (36 * d).toInt() }
+            layoutParams = layoutParams.apply { height = (40 * d).toInt() }
         }
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.apply {
-            (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { it.bottomMargin = (18 * d).toInt(); layoutParams = it }
+            (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { it.bottomMargin = (22 * d).toInt(); layoutParams = it }
         }
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_center_controls)?.apply { scaleX = 0.72f; scaleY = 0.72f }
         timeBar?.apply {

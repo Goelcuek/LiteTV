@@ -210,14 +210,14 @@ class MainActivity : ComponentActivity() {
     /** Glass TV menu: the content runs underneath it. Rows indent themselves; other lists get padding. */
     private fun fitUnderNav() {
         if (phone || Store.theme != 1) return
-        val lead = (if (list.adapter is RowAdapter) 16 else 100) * resources.displayMetrics.density
+        val lead = (if (list.adapter is RowAdapter) 16 else 88) * resources.displayMetrics.density
         list.setPaddingRelative(lead.toInt(), list.paddingTop, list.paddingEnd, list.paddingBottom)
     }
 
     /** Liquid glass theme: the bars (phone) or the side menu (TV) become real glass over the content. */
     private fun setUpGlass() {
         val d = resources.displayMetrics.density
-        rowLeadPx = if (!phone && Store.theme == 1) (84 * d).toInt() else 0
+        rowLeadPx = if (!phone && Store.theme == 1) (72 * d).toInt() else 0
         if (Store.theme != 1) return
         val live = GlassPainter.SUPPORTED
         if (phone) {
@@ -243,13 +243,7 @@ class MainActivity : ComponentActivity() {
             fitUnderNav()
         }
         if (!phone) {
-            // A floating rounded glass panel, like the phone's tab bar.
             val side = nav as GlassLinearLayout
-            val m = (8 * d).toInt()
-            side.layoutParams = (side.layoutParams as android.widget.FrameLayout.LayoutParams).apply { setMargins(m, m, 0, m) }
-            side.glass.radiusPx = 26 * d
-            side.clipToOutline = true
-            side.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.glass_panel_float)
             if (live) {
                 side.background = null
                 side.glass.apply {

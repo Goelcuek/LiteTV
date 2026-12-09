@@ -62,6 +62,8 @@ class PhonePlayerUi(
     /** Buttons over the video while the controls are showing. */
     private val overlay = FrameLayout(a).apply { visibility = View.GONE }
     private val fullBtn = icon(R.drawable.ic_fullscreen)
+    private lateinit var moreWrap: View
+    private lateinit var fullWrap: View
 
     val portrait get() = a.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
@@ -83,11 +85,10 @@ class PhonePlayerUi(
         fullBtn.setOnClickListener { setFullscreen(portrait) }
         val m = (8 * d).toInt()
         overlay.addView(glassy(back), FrameLayout.LayoutParams(size(), size(), Gravity.TOP or Gravity.START).apply { setMargins(m, m, m, m) })
-        val right = LinearLayout(a).apply {
-            addView(glassy(more), LinearLayout.LayoutParams(size(), size()).apply { marginEnd = m })
-            addView(glassy(fullBtn), LinearLayout.LayoutParams(size(), size()))
-        }
-        overlay.addView(right, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(m, m, m, m) })
+        moreWrap = glassy(more)
+        fullWrap = glassy(fullBtn)
+        overlay.addView(moreWrap, FrameLayout.LayoutParams(size(), size(), Gravity.TOP or Gravity.END))
+        overlay.addView(fullWrap, FrameLayout.LayoutParams(size(), size(), Gravity.TOP or Gravity.END))
         videoArea.addView(overlay, FrameLayout.LayoutParams(-1, -1))
 
         // Keep the video clear of a camera notch when upright.
@@ -130,13 +131,60 @@ class PhonePlayerUi(
         return g
     }
 
-    /** Sideways the title and buttons bar sits between the round buttons, never under them. */
+    /**
+     * Sideways: ⋮ alone at the top right (the title and buttons bar fits between it and ⌄) and the
+     * fullscreen button at the bottom right by the seek bar. Upright: ⋮ and fullscreen side by side.
+     */
     private fun topBarPad(on: Boolean) {
-        val bar = a.findViewById<View>(R.id.top_bar) ?: return
         val m = (8 * d).toInt()
+        if (::fullWrap.isInitialized) {
+            moreWrap.layoutParams = (moreWrap.layoutParams as FrameLayout.LayoutParams).apply {
+                setMargins(m, m, if (on) m else size() + 2 * m, m)
+            }
+            fullWrap.layoutParams = (fullWrap.layoutParams as FrameLayout.LayoutParams).apply {
+                if (on) {
+                    width = (36 * d).toInt(); height = width
+                    gravity = Gravity.BOTTOM or Gravity.END
+                    setMargins(m, m, m, (2 * d).toInt())
+                } else {
+                    width = size(); height = size()
+                    gravity = Gravity.TOP or Gravity.END
+                    setMargins(m, m, m, m)
+                }
+            }
+            (fullWrap as? dev.litetv.ui.GlassFrameLayout)?.glass?.radiusPx = fullWrap.layoutParams.width / 2f
+        }
+        val bar = a.findViewById<View>(R.id.top_bar) ?: return
         val start = if (on) size() + 2 * m else (32 * d).toInt()
-        val end = if (on) 2 * size() + 3 * m else (32 * d).toInt()
+        val end = if (on) size() + 2 * m else (32 * d).toInt()
         bar.setPaddingRelative(start, bar.paddingTop, end, bar.paddingBottom)
+    }
+
+    /** Liquid glass: the player's pill buttons become glass over the video too, like ⋮ and fullscreen. */
+    fun glassPills(row: android.view.ViewGroup) {
+        if (dev.litetv.data.Store.theme != 1) return
+        if (!(dev.litetv.ui.GlassPainter.SUPPORTED && hooks.videoView() is android.view.TextureView)) return
+        for (i in 0 until row.childCount) {
+            val pill = row.getChildAt(i)
+            if (pill is dev.litetv.ui.GlassFrameLayout) continue
+            val lp = row.getChildAt(i).layoutParams
+            row.removeViewAt(i)
+            val g = dev.litetv.ui.GlassFrameLayout(a)
+            g.glass.apply {
+                source = hooks.playerView(); tint = 0x33000000; blurDp = 10f; lensDp = 6f
+                pageColor = 0xFF000000.toInt(); on = true
+            }
+            g.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+                (v as dev.litetv.ui.GlassFrameLayout).glass.radiusPx = (bottom - top) / 2f
+            }
+            pill.background = null
+            pill.layoutParams = FrameLayout.LayoutParams(-2, -2)
+            // The wrapper follows the pill's visibility (some pills come and go).
+            g.visibility = pill.visibility
+            pill.viewTreeObserver.addOnGlobalLayoutListener { if (g.visibility != pill.visibility) g.visibility = pill.visibility }
+            g.addView(pill)
+            row.addView(g, i, lp)
+        }
     }
 
     /** Lays the screen out for the current orientation (call on every configuration change). */

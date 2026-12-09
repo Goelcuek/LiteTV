@@ -13,7 +13,7 @@
         android:background="?attr/ltNavPanelBg"
         android:orientation="vertical"
         android:paddingStart="16dp"
-        android:paddingTop="40dp"
+        android:paddingTop="28dp"
         android:paddingEnd="16dp">
 
         <TextView
@@ -33,18 +33,27 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:layout_marginBottom="28dp"
+            android:layout_marginBottom="14dp"
             android:ellipsize="end"
             android:paddingStart="24dp"
             android:singleLine="true"
             android:textColor="@color/text_dim"
             android:textSize="15sp" />
 
-        <LinearLayout
-            android:id="@+id/categories"
+        <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingBottom="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/categories"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
     </LinearLayout>
 
     <!-- Settings of the selected category -->
