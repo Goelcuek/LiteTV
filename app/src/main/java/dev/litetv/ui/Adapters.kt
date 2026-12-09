@@ -64,9 +64,9 @@ class CardAdapter(
         private val progress: View = v.findViewById(R.id.progress)
 
         init {
-            v.setOnClickListener { items.getOrNull(bindingAdapterPosition)?.let(onClick) }
+            v.setOnClickListener { card?.let(onClick) }
             v.setOnLongClickListener {
-                val c = items.getOrNull(bindingAdapterPosition) ?: return@setOnLongClickListener false
+                val c = card ?: return@setOnLongClickListener false
                 onLongClick?.invoke(c); onLongClick != null
             }
             v.setOnFocusChangeListener { view, has ->
@@ -79,8 +79,10 @@ class CardAdapter(
         }
 
         private var boundUrl: String? = null
+        private var card: Card? = null
 
         fun bind(c: Card) {
+            card = c
             boundUrl = c.url
             title.text = c.title
             subtitle.text = c.note.ifEmpty { c.subtitle }
@@ -131,28 +133,107 @@ class CardAdapter(
 data class Row(val title: String, val cards: List<Card>, val hero: Boolean = false)
 
 /** Vertical list of rows (the home screen): one optional hero banner + horizontal card rows. */
+/** A list made of titled rows; TVs show them as sideways shelves, phones as one vertical feed. */
+abstract class RowsAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    abstract fun submit(list: List<Row>)
+    abstract fun remove(title: String)
+    abstract fun has(title: String): Boolean
+    abstract fun upsert(row: Row, order: List<String>)
+}
+
+/** Phone feed: a header per row, then its videos one under another at full width. */
+class FeedAdapter(
+    onClick: (Card) -> Unit,
+    onLongClick: (Card) -> Unit,
+    /** Videos shown per row (the header's "See all" can open the rest). */
+    private val perRow: Int = 8,
+    /** Returns true if the row [title] has a "See all" page, and opens it when [open] is set. */
+    private val seeAll: (title: String, open: Boolean) -> Boolean = { _, _ -> false },
+) : RowsAdapter() {
+
+    private val rows = ArrayList<Row>()
+    private val entries = ArrayList<Any>() // String = header, Card = video
+    private val cards = CardAdapter(onClick, onLongClick)
+
+    private fun rebuild() {
+        entries.clear()
+        for (r in rows) {
+            entries += r.title
+            entries.addAll(r.cards.take(perRow))
+        }
+        notifyDataSetChanged()
+    }
+
+    override fun submit(list: List<Row>) { rows.clear(); rows.addAll(list); rebuild() }
+
+    override fun remove(title: String) {
+        if (rows.removeAll { it.title == title }) rebuild()
+    }
+
+    override fun has(title: String) = rows.any { it.title == title }
+
+    override fun upsert(row: Row, order: List<String>) {
+        val i = rows.indexOfFirst { it.title == row.title }
+        if (i >= 0) rows[i] = row else {
+            fun rank(t: String) = order.indexOf(t).let { if (it < 0) Int.MAX_VALUE else it }
+            val r = rank(row.title)
+            var at = rows.indexOfFirst { rank(it.title) > r }
+            if (at < 0) at = rows.size
+            rows.add(at, row)
+        }
+        rebuild()
+    }
+
+    override fun getItemCount() = entries.size
+    override fun getItemViewType(position: Int) = if (entries[position] is String) 0 else 1
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == 1) return cards.onCreateViewHolder(parent, 0)
+        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_feed_header, parent, false)
+        return object : RecyclerView.ViewHolder(v) {}
+    }
+
+    override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
+        when (val e = entries[position]) {
+            is Card -> (h as CardAdapter.VH).bind(e)
+            is String -> {
+                h.itemView.findViewById<TextView>(R.id.header_title).text = e
+                val more = h.itemView.findViewById<TextView>(R.id.header_more)
+                val has = seeAll(e, false)
+                more.visibility = if (has) View.VISIBLE else View.GONE
+                h.itemView.isClickable = has
+                h.itemView.setOnClickListener(if (has) View.OnClickListener { seeAll(e, true) } else null)
+            }
+        }
+    }
+
+    override fun onViewRecycled(h: RecyclerView.ViewHolder) {
+        if (h is CardAdapter.VH) { h.thumb.dispose(); h.thumb.setImageDrawable(null) }
+    }
+}
+
 class RowAdapter(
     private val onClick: (Card) -> Unit,
     private val onLongClick: (Card) -> Unit,
     private val onPlay: (Card) -> Unit,
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+) : RowsAdapter() {
 
     private val rows = ArrayList<Row>()
     // One shared pool: all rows recycle the same card views, keeping view count (and RAM) low.
     private val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 24) }
 
-    fun submit(list: List<Row>) {
+    override fun submit(list: List<Row>) {
         rows.clear(); rows.addAll(list); notifyDataSetChanged()
     }
 
-    fun remove(title: String) {
+    override fun remove(title: String) {
         val i = rows.indexOfFirst { it.title == title }
         if (i >= 0) { rows.removeAt(i); notifyItemRemoved(i) }
     }
 
-    fun has(title: String) = rows.any { it.title == title }
+    override fun has(title: String) = rows.any { it.title == title }
 
-    fun upsert(row: Row, order: List<String>) {
+    override fun upsert(row: Row, order: List<String>) {
         val i = rows.indexOfFirst { it.title == row.title }
         if (i >= 0) { rows[i] = row; notifyItemChanged(i); return }
         fun rank(t: String) = order.indexOf(t).let { if (it < 0) Int.MAX_VALUE else it }

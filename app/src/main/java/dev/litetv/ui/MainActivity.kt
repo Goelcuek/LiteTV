@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Section { HOME, MUSIC, KIDS, SUBS, LATER, PLAYLISTS, HISTORY }
+    private enum class Section { HOME, MUSIC, KIDS, SUBS, LATER, PLAYLISTS, HISTORY, LIBRARY }
 
     private lateinit var list: RecyclerView
     private lateinit var loading: ProgressBar
@@ -42,18 +42,49 @@ class MainActivity : ComponentActivity() {
     private lateinit var nav: ViewGroup
     private lateinit var navViews: Map<Section, View>
 
-    private val rowAdapter = RowAdapter(
-        onClick = { Nav.open(this, it) },
-        onLongClick = { Nav.menu(this, it) { refreshLocalRows() } },
-        onPlay = { Nav.play(this, it) },
-    )
+    /** Phone layout (top bar, vertical feed, bottom tabs) instead of the TV one. */
+    private val phone by lazy { Device.isPhone(this) }
+
+    private fun makeRows(onLong: (Card) -> Unit, seeAll: (String, Boolean) -> Boolean = { _, _ -> false }): RowsAdapter =
+        if (phone) FeedAdapter({ Nav.open(this, it) }, onLong, seeAll = seeAll)
+        else RowAdapter(onClick = { Nav.open(this, it) }, onLongClick = onLong, onPlay = { Nav.play(this, it) })
+
+    private val rowAdapter by lazy {
+        makeRows({ Nav.menu(this, it) { refreshLocalRows() } }) { title, open ->
+            val target = when (title) {
+                ROW_SUBS -> Section.SUBS
+                ROW_LATER -> Section.LATER
+                ROW_CONTINUE -> Section.HISTORY
+                else -> null
+            }
+            if (open && target != null) show(target)
+            target != null
+        }
+    }
+
+    /** Phone "Library" tab: history, watch later and playlists. */
+    private val libraryAdapter by lazy {
+        makeRows({ Nav.menu(this, it) { showLibrary() } }) { title, open ->
+            val target = when (title) {
+                LIB_CONTINUE, LIB_HISTORY -> Section.HISTORY
+                ROW_LATER -> Section.LATER
+                LIB_PLAYLISTS -> Section.PLAYLISTS
+                else -> null
+            }
+            if (open && target != null) show(target)
+            target != null
+        }
+    }
     /** A section made of rows loaded from YouTube (Music, Kids); loaded once per launch. */
     private inner class Topic(val rows: List<Pair<String, String>>, val empty: String) {
-        val adapter = RowAdapter(
-            onClick = { Nav.open(this@MainActivity, it) },
-            onLongClick = { Nav.menu(this@MainActivity, it) },
-            onPlay = { Nav.play(this@MainActivity, it) },
-        )
+        // On a phone, "See all" on a row searches for more of the same.
+        val adapter = makeRows({ Nav.menu(this@MainActivity, it) }) { title, open ->
+            val q = rows.firstOrNull { it.first == title }?.second?.takeUnless { it.startsWith("kiosk:") }
+            if (open && q != null) {
+                startActivity(Intent(this@MainActivity, SearchActivity::class.java).putExtra(SearchActivity.EXTRA_QUERY, q))
+            }
+            q != null
+        }
         var loaded = false
     }
 
@@ -90,7 +121,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Device.setUpBrowse(this)
-        setContentView(R.layout.activity_main)
+        setContentView(if (phone) R.layout.activity_main_phone else R.layout.activity_main)
         list = findViewById(R.id.list)
         loading = findViewById(R.id.loading)
         message = findViewById(R.id.message)
@@ -98,18 +129,21 @@ class MainActivity : ComponentActivity() {
         list.itemAnimator = null
         list.setHasFixedSize(true)
 
-        navViews = mapOf(
-            Section.HOME to findViewById(R.id.nav_home),
-            Section.MUSIC to findViewById(R.id.nav_music),
-            Section.KIDS to findViewById(R.id.nav_kids),
-            Section.SUBS to findViewById(R.id.nav_subs),
-            Section.LATER to findViewById(R.id.nav_later),
-            Section.PLAYLISTS to findViewById(R.id.nav_playlists),
-            Section.HISTORY to findViewById(R.id.nav_history),
-        )
+        navViews = listOf(
+            Section.HOME to R.id.nav_home,
+            Section.MUSIC to R.id.nav_music,
+            Section.KIDS to R.id.nav_kids,
+            Section.SUBS to R.id.nav_subs,
+            Section.LATER to R.id.nav_later,
+            Section.PLAYLISTS to R.id.nav_playlists,
+            Section.HISTORY to R.id.nav_history,
+            Section.LIBRARY to R.id.nav_library,
+        ).mapNotNull { (s, id) -> findViewById<View>(id)?.let { s to it } }.toMap()
         navViews.forEach { (s, v) -> v.setOnClickListener { show(s); focusContent(); if (v.isInTouchMode) setNavExpanded(false) } }
-        // Touch screens: tap the logo to show the menu's labels.
-        findViewById<View>(R.id.nav_logo).setOnClickListener { setNavExpanded(!navExpanded) }
+        // Touch screens: tap the logo to show the menu's labels (phones: back to Home).
+        findViewById<View>(R.id.nav_logo).setOnClickListener {
+            if (phone) { show(Section.HOME); list.scrollToPosition(0) } else setNavExpanded(!navExpanded)
+        }
         findViewById<View>(R.id.nav_search).setOnClickListener { startActivity(Intent(this, SearchActivity::class.java)) }
         findViewById<View>(R.id.nav_settings).setOnClickListener {
             // Kids profiles need the PIN for settings.
@@ -132,7 +166,7 @@ class MainActivity : ComponentActivity() {
         show(Section.HOME)
         navViews.getValue(Section.HOME).requestFocus()
         // Touch screens start with the menu folded to icons (it never gets focus there).
-        if (nav.isInTouchMode) {
+        if (!phone && nav.isInTouchMode) {
             navExpanded = false
             nav.layoutParams = nav.layoutParams.apply { width = (72 * resources.displayMetrics.density).toInt() }
         }
@@ -163,6 +197,7 @@ class MainActivity : ComponentActivity() {
         Section.LATER -> showGrid(Store.watchLater(), "Nothing saved yet.\nLong-press a video and choose \"Save to Watch later\".")
         Section.PLAYLISTS -> showPlaylists()
         Section.SUBS, Section.MUSIC, Section.KIDS -> Unit
+        Section.LIBRARY -> showLibrary()
     }
 
     // ---------------------------------------------------------------- side menu
@@ -177,7 +212,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setNavExpanded(expand: Boolean) {
-        if (expand == navExpanded) return
+        if (phone || expand == navExpanded) return
         navExpanded = expand
         val d = resources.displayMetrics.density
         val from = nav.layoutParams.width
@@ -208,7 +243,11 @@ class MainActivity : ComponentActivity() {
 
     private fun show(s: Section) {
         section = s
-        navViews.forEach { (k, v) -> v.isActivated = k == s }
+        val libs = setOf(Section.LATER, Section.PLAYLISTS, Section.HISTORY)
+        navViews.forEach { (k, v) ->
+            v.isActivated = k == s || (phone && k == Section.LIBRARY && s in libs)
+            if (phone) v.alpha = if (v.isActivated) 1f else 0.6f
+        }
         job?.cancel()
         message.visibility = View.GONE
         loading.visibility = View.GONE
@@ -216,6 +255,7 @@ class MainActivity : ComponentActivity() {
             Section.HOME -> showHome()
             Section.SUBS -> showSubs()
             Section.MUSIC, Section.KIDS -> showTopic(s, topics.getValue(s))
+            Section.LIBRARY -> showLibrary()
             Section.LATER -> showGrid(Store.watchLater(), "Nothing saved yet.\nLong-press a video and choose \"Save to Watch later\".")
             Section.PLAYLISTS -> showPlaylists()
             Section.HISTORY -> showGrid(Store.history(), "Nothing watched yet.")
@@ -308,6 +348,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun showLibrary() {
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = libraryAdapter
+        val history = Store.history()
+        val rows = listOfNotNull(
+            history.filter { it.positionMs > 15_000 }.take(20).takeIf { it.isNotEmpty() }?.let { Row(LIB_CONTINUE, it) },
+            Store.watchLater().takeIf { it.isNotEmpty() }?.let { Row(ROW_LATER, it) },
+            Store.playlistNames().map { Nav.localPlaylistCard(it) }.takeIf { it.isNotEmpty() }?.let { Row(LIB_PLAYLISTS, it) },
+            history.takeIf { it.isNotEmpty() }?.let { Row(LIB_HISTORY, it) },
+        )
+        libraryAdapter.submit(rows)
+        if (rows.isEmpty()) showMessage("Nothing here yet.\nVideos you watch, save for later or add to playlists show up here.")
+        else message.visibility = View.GONE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Phone: Back steps out of a list to Library / Home before leaving the app.
+        if (phone) {
+            when (section) {
+                Section.LATER, Section.PLAYLISTS, Section.HISTORY -> { show(Section.LIBRARY); return }
+                Section.HOME -> Unit
+                else -> { show(Section.HOME); return }
+            }
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
+    }
+
     private fun showTopic(s: Section, t: Topic) {
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = t.adapter
@@ -395,6 +464,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val ROW_CONTINUE = "Continue watching"
+        private const val LIB_CONTINUE = "Continue watching"
+        private const val LIB_HISTORY = "History"
+        private const val LIB_PLAYLISTS = "Playlists"
         private const val ROW_FOR_YOU = "Recommended for you"
         private const val ROW_LATER = "Watch later"
         private const val ROW_SUBS = "From your subscriptions"
