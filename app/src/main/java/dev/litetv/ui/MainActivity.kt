@@ -278,7 +278,7 @@ class MainActivity : ComponentActivity() {
         val text = runCatching { f.readText() }.getOrDefault("")
         f.delete()
         if (text.isBlank()) return
-        android.app.AlertDialog.Builder(this)
+        dev.litetv.ui.GlassAlert.Builder(this)
             .setTitle("LiteTV closed unexpectedly last time")
             .setMessage(text.take(3000))
             .setPositiveButton("Share") { _, _ ->
@@ -569,6 +569,7 @@ class MainActivity : ComponentActivity() {
     private var lastContent: View? = null
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (dev.litetv.ui.GlassAlert.isShowing(this)) return super.dispatchKeyEvent(event)
         if (!phone && event.action == KeyEvent.ACTION_DOWN) {
             val f = currentFocus
             if (f != null && isInside(f, nav) && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -597,6 +598,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (dev.litetv.ui.GlassAlert.isShowing(this)) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_SEARCH && !Store.kids) {
             startActivity(Intent(this, SearchActivity::class.java).putExtra(SearchActivity.EXTRA_VOICE, true))
             return true

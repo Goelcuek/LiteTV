@@ -111,7 +111,7 @@ class App : Application(), ImageLoaderFactory {
                     Toast.makeText(this, "Open LiteTV to restore the backup", Toast.LENGTH_LONG).show()
                     return@post
                 }
-                AlertDialog.Builder(a)
+                dev.litetv.ui.GlassAlert.Builder(a)
                     .setTitle("Restore backup?")
                     .setMessage("A backup was sent from your phone. Restoring replaces all history, subscriptions, playlists, profiles and settings on this TV.")
                     .setPositiveButton("Restore") { _, _ ->

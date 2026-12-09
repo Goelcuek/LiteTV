@@ -411,7 +411,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun confirm(title: String, msg: String, onYes: () -> Unit) {
-        AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle(title).setMessage(msg)
             .setPositiveButton("Yes") { _, _ -> onYes() }
             .setNegativeButton("Cancel", null).show()
     }
@@ -422,7 +422,7 @@ class SettingsActivity : ComponentActivity() {
             toast("No blocked channels. Long-press a video → \"Don't recommend this channel\".")
             return
         }
-        AlertDialog.Builder(this).setTitle("Select a channel to recommend it again")
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Select a channel to recommend it again")
             .setItems(blocked.map { it.title }.toTypedArray()) { _, w ->
                 Store.setBlocked(blocked[w], false)
                 toast("${blocked[w].title} can be recommended again")

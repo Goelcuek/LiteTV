@@ -28,7 +28,7 @@ object CommentsDialog {
             setPadding((20 * d).toInt(), (8 * d).toInt(), (20 * d).toInt(), (8 * d).toInt())
         }
         val scroll = ScrollView(a).apply { addView(box) }
-        val dialog = AlertDialog.Builder(a).setTitle("Comments").setView(scroll)
+        val dialog = dev.litetv.ui.GlassAlert.Builder(a).setTitle("Comments").setView(scroll)
             .setPositiveButton("Close", null).show()
         // Large enough to read from the sofa: most of the screen.
         val dm = a.resources.displayMetrics

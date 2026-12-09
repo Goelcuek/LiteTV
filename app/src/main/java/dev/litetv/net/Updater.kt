@@ -70,7 +70,7 @@ object Updater {
     }
 
     private fun offer(a: Activity, r: Release) {
-        AlertDialog.Builder(a)
+        dev.litetv.ui.GlassAlert.Builder(a)
             .setTitle("Update available: ${r.version}")
             .setMessage("You have ${BuildConfig.VERSION_NAME}.\n\n" + r.notes.take(600))
             .setPositiveButton("Download & install") { _, _ -> download(a, r) }

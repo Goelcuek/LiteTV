@@ -103,7 +103,7 @@ object Nav {
                     }
                 }
                 actions += "Delete playlist" to {
-                    AlertDialog.Builder(a).setTitle("Delete \"$name\"?")
+                    dev.litetv.ui.GlassAlert.Builder(a).setTitle("Delete \"$name\"?")
                         .setPositiveButton("Delete") { _, _ -> Store.deletePlaylist(name); onChanged() }
                         .setNegativeButton("Cancel", null).show()
                 }
@@ -113,7 +113,7 @@ object Nav {
                 if (c.channelUrl != null) actions += "Go to channel" to { openChannel(a, c) }
             }
         }
-        AlertDialog.Builder(a)
+        dev.litetv.ui.GlassAlert.Builder(a)
             .setTitle(c.title)
             .setItems(actions.map { it.first }.toTypedArray()) { _, w -> actions[w].second() }
             .show()
@@ -128,7 +128,7 @@ object Nav {
     fun addToPlaylist(a: Activity, c: Card, onChanged: () -> Unit = {}) {
         val names = Store.playlistNames()
         val labels = listOf("＋ New playlist…") + names
-        AlertDialog.Builder(a).setTitle("Add to playlist")
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle("Add to playlist")
             .setItems(labels.toTypedArray()) { _, w ->
                 if (w == 0) {
                     askText(a, "New playlist", "") { n ->
@@ -152,7 +152,7 @@ object Nav {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setSelection(initial.length)
         }
-        AlertDialog.Builder(a).setTitle(title).setView(input)
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle(title).setView(input)
             .setPositiveButton("OK") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onOk) }
             .setNegativeButton("Cancel", null)
             .show()

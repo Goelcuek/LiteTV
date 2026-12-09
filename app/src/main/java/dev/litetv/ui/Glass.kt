@@ -58,6 +58,9 @@ class GlassPainter(private val host: View) {
     /** How far in from the rim the glass bends what's behind (dp). */
     var lensDp = 16f
 
+    /** Chromatic aberration: how far red and blue split apart where the glass bends (0 = none). */
+    var dispersion = 0.35f
+
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private var sheenFor = 0
 
@@ -151,7 +154,7 @@ class GlassPainter(private val host: View) {
             recording = false
             n.endRecording()
         }
-        val key = "$nw/$nh/$radiusPx/$blurDp/$lensDp"
+        val key = "$nw/$nh/$radiusPx/$blurDp/$lensDp/$dispersion"
         if (key != effectKey) {
             effectKey = key
             n.setRenderEffect(effect(w * SCALE, h * SCALE, pad * SCALE, radiusPx * SCALE))
@@ -177,6 +180,7 @@ class GlassPainter(private val host: View) {
             setFloatUniform("radius", r.coerceAtMost(minOf(gw, gh) / 2))
             setFloatUniform("refractionHeight", lensDp * d * SCALE)
             setFloatUniform("refractionAmount", lensDp * d * SCALE)
+            setFloatUniform("dispersion", dispersion)
         }
         return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(lens, "content"), frosted)
     }
@@ -194,6 +198,7 @@ uniform float2 origin;
 uniform float radius;
 uniform float refractionHeight;
 uniform float refractionAmount;
+uniform float dispersion;
 
 float sdRoundRect(float2 p, float2 hs, float r) {
     float2 q = abs(p) - (hs - float2(r));
@@ -216,7 +221,17 @@ half4 main(float2 coord) {
     float bend = (1.0 - sqrt(1.0 - x * x)) * refractionAmount;
     float gr = min(radius * 1.5, min(hs.x, hs.y));
     float2 g = normalize(gradRoundRect(p, hs, gr) + normalize(p + float2(0.0001)));
-    return content.eval(coord - bend * g);
+    // Dispersion: red, green and blue bend by different amounts, so edges pick up colour fringes.
+    float split = bend * dispersion;
+    half4 cg = content.eval(coord - bend * g);
+    half r = content.eval(coord - (bend + split) * g).r;
+    half b = content.eval(coord - (bend - split) * g).b;
+    half4 c = half4(r, cg.g, b, cg.a);
+    // Specular: a thin bright band right at the rim, strongest where it faces the light (top left).
+    float rimBand = smoothstep(refractionHeight * 0.28, 0.0, -sd);
+    float facing = max(dot(g, normalize(float2(-0.7, -1.0))), 0.0) + 0.35 * max(dot(g, normalize(float2(0.7, 1.0))), 0.0);
+    c.rgb += half3(rimBand * facing * 0.45);
+    return c;
 }
 """
     }

@@ -17,7 +17,7 @@ object ProfileUi {
         val all = Profiles.all()
         val cur = Profiles.current()
         val labels = all.map { (if (it.id == cur.id) "✓ " else "    ") + label(it) } + "Manage profiles…"
-        AlertDialog.Builder(a).setTitle("Who's watching?")
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle("Who's watching?")
             .setItems(labels.toTypedArray()) { _, w ->
                 if (w == all.size) { manage(a, onSwitched); return@setItems }
                 switchTo(a, all[w], onSwitched)
@@ -42,7 +42,7 @@ object ProfileUi {
             if (!Profiles.hasPin) "Set kids PIN" else "Change kids PIN",
         )
         val gate: (() -> Unit) -> Unit = { f -> if (cur.kids) askPin(a, f) else f() }
-        AlertDialog.Builder(a).setTitle("Profiles")
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle("Profiles")
             .setItems(items) { _, w ->
                 when (w) {
                     0 -> gate { Nav.askText(a, "Profile name", "") { n -> Profiles.switchTo(Profiles.add(n, false).id); onSwitched() } }
@@ -68,10 +68,10 @@ object ProfileUi {
         if (others.isEmpty()) {
             Toast.makeText(a, "The first profile can't be deleted", Toast.LENGTH_SHORT).show(); return
         }
-        AlertDialog.Builder(a).setTitle("Delete which profile?")
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle("Delete which profile?")
             .setItems(others.map { label(it) }.toTypedArray()) { _, w ->
                 val p = others[w]
-                AlertDialog.Builder(a).setTitle("Delete \"${p.name}\"?")
+                dev.litetv.ui.GlassAlert.Builder(a).setTitle("Delete \"${p.name}\"?")
                     .setMessage("Its history, subscriptions, playlists and settings are deleted.")
                     .setPositiveButton("Delete") { _, _ -> Profiles.delete(p.id); onSwitched() }
                     .setNegativeButton("Cancel", null).show()
@@ -95,7 +95,7 @@ object ProfileUi {
             Toast.makeText(a, "Too many wrong tries. Wait ${wait / 1000 + 1} s.", Toast.LENGTH_SHORT).show(); return
         }
         val f = pinField(a)
-        AlertDialog.Builder(a).setTitle("Enter PIN").setView(f)
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle("Enter PIN").setView(f)
             .setPositiveButton("OK") { _, _ ->
                 if (Profiles.checkPin(f.text.toString())) { wrong = 0; onOk() }
                 else {
@@ -109,7 +109,7 @@ object ProfileUi {
 
     fun setPin(a: Activity, onDone: () -> Unit) {
         val f = pinField(a)
-        AlertDialog.Builder(a).setTitle("Choose a PIN")
+        dev.litetv.ui.GlassAlert.Builder(a).setTitle("Choose a PIN")
             .setMessage("Needed to leave a kids profile or change its settings.")
             .setView(f)
             .setPositiveButton("Save") { _, _ ->

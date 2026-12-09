@@ -176,7 +176,7 @@ class SearchActivity : ComponentActivity() {
             "Type: ${types[type].second}", "Upload date: ${dates[date]}",
             "Length: ${lengths[length]}", "Sort: ${sorts[sort]}", "Reset filters",
         )
-        AlertDialog.Builder(this).setTitle("Search filters")
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Search filters")
             .setItems(items) { _, w ->
                 when (w) {
                     0 -> type = (type + 1) % types.size
@@ -264,6 +264,7 @@ class SearchActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (dev.litetv.ui.GlassAlert.isShowing(this)) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_SEARCH || keyCode == KeyEvent.KEYCODE_VOICE_ASSIST) {
             startVoice(); return true
         }

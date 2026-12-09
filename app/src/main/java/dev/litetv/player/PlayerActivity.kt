@@ -570,7 +570,7 @@ class PlayerActivity : ComponentActivity() {
         items += "Audio only: " + if (Store.audioOnly) "On" else "Off"
         items += "Sleep timer: " + sleepLabel()
         items += "SponsorBlock: " + if (Store.sponsorBlock) "On" else "Off"
-        AlertDialog.Builder(this).setTitle("Options").setItems(items.toTypedArray()) { _, w ->
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Options").setItems(items.toTypedArray()) { _, w ->
             when {
                 items[w] == "Quality" -> showQualityDialog()
                 items[w].startsWith("Playback speed") -> showSpeedDialog()
@@ -592,7 +592,7 @@ class PlayerActivity : ComponentActivity() {
     private fun showSpeedDialog() {
         val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
         val labels = speeds.map { (if (it == 1f) "Normal" else "${it}x") }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Playback speed")
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Playback speed")
             .setSingleChoiceItems(labels, speeds.indexOfFirst { it == speed }) { d, w ->
                 speed = speeds[w]
                 player?.setPlaybackSpeed(speed)
@@ -615,7 +615,7 @@ class PlayerActivity : ComponentActivity() {
         val subs = v.subtitles.sortedWith(compareBy<Sub> { it.auto }.thenBy { it.label })
         val labels = listOf("Off") + subs.map { it.label + if (it.auto) " (auto-generated)" else "" }
         val current = subs.indexOfFirst { it.url == subtitle?.url } + 1
-        AlertDialog.Builder(this).setTitle("Captions")
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Captions")
             .setSingleChoiceItems(labels.toTypedArray(), current) { d, w ->
                 d.dismiss()
                 subtitle = if (w == 0) null else subs[w - 1]
@@ -634,7 +634,7 @@ class PlayerActivity : ComponentActivity() {
         val choices = v.audioChoices
         if (choices.size < 2) return
         val current = choices.indexOfFirst { it.id == audioTrackId }
-        AlertDialog.Builder(this).setTitle("Audio language")
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Audio language")
             .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), current) { d, w ->
                 d.dismiss()
                 audioTrackId = choices[w].id
@@ -653,7 +653,7 @@ class PlayerActivity : ComponentActivity() {
             "${f.height}p" + (if (f.frameRate > 30f) "${f.frameRate.toInt()}" else "") +
                 (if (f.bitrate > 0) "  (${f.bitrate / 1000} kbps)" else "")
         }
-        AlertDialog.Builder(this)
+        dev.litetv.ui.GlassAlert.Builder(this)
             .setTitle("Quality")
             .setItems(labels.toTypedArray()) { _, which ->
                 val params = p.trackSelectionParameters.buildUpon()
@@ -750,7 +750,7 @@ class PlayerActivity : ComponentActivity() {
                 v.date,
                 v.likes.takeIf { it >= 0 }?.let { Fmt.count(it) + " likes" },
             ).joinToString(" • ")
-            AlertDialog.Builder(this).setTitle(v.title)
+            dev.litetv.ui.GlassAlert.Builder(this).setTitle(v.title)
                 .setMessage(if (info.isEmpty()) v.description else "$info\n\n${v.description}")
                 .setPositiveButton("Close", null).show()
         }
@@ -881,7 +881,7 @@ class PlayerActivity : ComponentActivity() {
         if (list.isEmpty()) return
         val cur = player?.let { p -> list.indexOfLast { it.startMs <= p.currentPosition } } ?: -1
         val labels = list.map { Fmt.duration(it.startMs / 1000).ifEmpty { "0:00" } + "   " + it.title }
-        AlertDialog.Builder(this).setTitle("Chapters")
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Chapters")
             .setSingleChoiceItems(labels.toTypedArray(), cur) { d, w ->
                 d.dismiss()
                 player?.seekTo(list[w].startMs)
@@ -954,7 +954,7 @@ class PlayerActivity : ComponentActivity() {
     private fun showSleepDialog() {
         val mins = listOf(0, 15, 30, 45, 60, 90, 120)
         val labels = mins.map { if (it == 0) "Off" else "$it minutes" } + "End of this video"
-        AlertDialog.Builder(this).setTitle("Sleep timer").setItems(labels.toTypedArray()) { _, w ->
+        dev.litetv.ui.GlassAlert.Builder(this).setTitle("Sleep timer").setItems(labels.toTypedArray()) { _, w ->
             sleepAfterVideo = w == mins.size
             sleepAt = if (w in 1 until mins.size) SystemClock.elapsedRealtime() + mins[w] * 60_000L else 0
             armSleep()
@@ -1058,6 +1058,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (dev.litetv.ui.GlassAlert.isShowing(this)) return super.dispatchKeyEvent(event)
         // Phone held sideways: Back returns to the upright layout first.
         if (event.keyCode == KeyEvent.KEYCODE_BACK && phoneUi?.portrait == false &&
             commentsPanel.visibility != View.VISIBLE && recsPanel.visibility != View.VISIBLE &&

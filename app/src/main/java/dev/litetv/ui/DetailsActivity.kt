@@ -105,7 +105,7 @@ class DetailsActivity : ComponentActivity() {
         }
         description.setOnClickListener {
             val v = video ?: return@setOnClickListener
-            AlertDialog.Builder(this).setTitle(v.title).setMessage(v.description).setPositiveButton("Close", null).show()
+            dev.litetv.ui.GlassAlert.Builder(this).setTitle(v.title).setMessage(v.description).setPositiveButton("Close", null).show()
         }
 
         play.requestFocus()
