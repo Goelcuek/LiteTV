@@ -47,6 +47,9 @@ object KidsFallback {
         val muxed: List<Format>,
         val hlsUrl: String?,
         val subtitles: List<Sub>,
+        /** Separate video-only / audio-only streams (TV client), best first. */
+        val videoOnly: List<Format> = emptyList(),
+        val audioOnly: List<Format> = emptyList(),
     )
 
     private fun hl() = NewPipe.getPreferredLocalization().localizationCode

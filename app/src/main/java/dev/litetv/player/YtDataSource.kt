@@ -71,7 +71,8 @@ class YtDataSource private constructor(
                     (if (length != C.LENGTH_UNSET.toLong()) (position + length - 1).toString() else "")
                 usedRangeParam = true
             }
-            rb.post(POST_BODY.toRequestBody())
+            // The TV app fetches its streams with plain GET + Range, like a browser.
+            if (dev.litetv.net.TvClient.isTvStreamingUrl(url)) rb.get() else rb.post(POST_BODY.toRequestBody())
         } else {
             rb.get()
         }
@@ -86,6 +87,7 @@ class YtDataSource private constructor(
         val ua = when {
             YoutubeParsingHelper.isVisionOsStreamingUrl(url) -> YoutubeParsingHelper.getVisionOsUserAgent(null)
             KidsFallback.isAndroidStreamingUrl(url) -> KidsFallback.userAgent()
+            dev.litetv.net.TvClient.isTvStreamingUrl(url) -> dev.litetv.net.TvClient.USER_AGENT
             else -> Http.USER_AGENT
         }
         rb.header("User-Agent", ua)

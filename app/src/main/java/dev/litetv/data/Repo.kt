@@ -118,12 +118,22 @@ object Repo {
         val v = try {
             Video.from(org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(yt, url))
         } catch (e: Exception) {
-            if (!isFallbackCandidate(e)) throw e
-            // e.g. "made for kids" videos: try the Android client (360p muxed streams).
-            try {
-                fallbackVideo(url)
-            } catch (fe: Exception) {
-                throw e
+            val id = runCatching { yt.streamLHFactory.getId(url) }.getOrNull() ?: throw e
+            val signedIn = dev.litetv.net.TvAuth.signedIn && !Store.kids
+            when {
+                // Bot check, or a video that needs an account: ask as YouTube's TV app,
+                // the way SmartTube does (signed in, when the user has signed in).
+                isBotCheck(e) || (signedIn && e is AgeRestrictedContentException) ->
+                    try { fallbackVideo(url, id) { dev.litetv.net.TvClient.fetch(id) } } catch (fe: Exception) {
+                        android.util.Log.w("Repo", "TV client fallback failed", fe)
+                        throw e
+                    }
+                // e.g. "made for kids" videos: the Android client (360p), then the TV client.
+                isFallbackCandidate(e) ->
+                    try { fallbackVideo(url, id) { KidsFallback.fetch(id) } } catch (fe: Exception) {
+                        try { fallbackVideo(url, id) { dev.litetv.net.TvClient.fetch(id) } } catch (te: Exception) { throw e }
+                    }
+                else -> throw e
             }
         }
         synchronized(videoCache) { videoCache[url] = System.currentTimeMillis() to v }
@@ -138,9 +148,12 @@ object Repo {
         else -> e.message?.contains("UNPLAYABLE", ignoreCase = true) == true
     }
 
-    private fun fallbackVideo(url: String): Video {
-        val id = yt.streamLHFactory.getId(url)
-        val r = KidsFallback.fetch(id)
+    private fun isBotCheck(e: Exception): Boolean =
+        e is SignInConfirmNotBotException || e is ReCaptchaException ||
+            e.message?.contains("not a bot", ignoreCase = true) == true
+
+    private inline fun fallbackVideo(url: String, id: String, fetch: () -> KidsFallback.Result): Video {
+        val r = fetch()
         return Video(
             url = url, id = id, title = r.title, uploader = r.author,
             uploaderUrl = r.channelId?.let { "https://www.youtube.com/channel/$it" },
@@ -161,7 +174,9 @@ object Repo {
         is PrivateContentException -> "This video is private."
         is YoutubeMusicPremiumContentException -> "This video needs YouTube Music Premium."
         is SignInConfirmNotBotException, is ReCaptchaException ->
-            "YouTube is temporarily blocking this network (\"confirm you're not a bot\"). Try again later."
+            "YouTube is temporarily blocking this network (\"confirm you're not a bot\"), and LiteTV's TV-app fallback " +
+                if (dev.litetv.net.TvAuth.signedIn) "didn't work either. Try again later." else
+                    "didn't work either. Signing in (Settings → Account) usually fixes this."
         is AccountTerminatedException -> "The channel that uploaded this video was terminated."
         is ContentNotAvailableException ->
             if (e.message?.contains("UNPLAYABLE", true) == true)

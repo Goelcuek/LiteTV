@@ -89,6 +89,28 @@ object MediaBuilder {
                 return HlsMediaSource.Factory(LiveDataSource.Factory())
                     .createMediaSource(item.buildUpon().setUri(fb.hlsUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
             }
+            // TV client: separate video + audio streams give HD.
+            if (o.mode != Mode.MUXED && fb.videoOnly.isNotEmpty() && fb.audioOnly.isNotEmpty()) {
+                fun codecOf(m: String) = when {
+                    m.contains("avc1") -> "avc1"
+                    m.contains("vp09") || m.contains("vp9") -> "vp9"
+                    m.contains("av01") -> "av1"
+                    else -> "other"
+                }
+                val want = if (o.mode == Mode.ADAPTIVE_OTHER_CODEC) {
+                    if (o.codec == "avc1") "vp9" else "avc1"
+                } else o.codec
+                val fit = fb.videoOnly.filter { it.height in 1..o.maxHeight }.ifEmpty { listOf(fb.videoOnly.last()) }
+                val vf = fit.firstOrNull { codecOf(it.mime) == want }
+                    ?: fit.firstOrNull { codecOf(it.mime) == "avc1" } ?: fit.first()
+                val af = fb.audioOnly.firstOrNull { it.mime.contains("mp4a") } ?: fb.audioOnly.first()
+                val factory = ProgressiveMediaSource.Factory(ytProgressive)
+                return MergingMediaSource(
+                    true,
+                    factory.createMediaSource(item.buildUpon().setUri(vf.url).build()),
+                    factory.createMediaSource(MediaItem.Builder().setUri(Uri.parse(af.url)).setMediaId(v.url + "#audio").build()),
+                )
+            }
             val f = fb.muxed.firstOrNull { it.height in 1..o.maxHeight } ?: fb.muxed.lastOrNull()
             if (f != null) {
                 return ProgressiveMediaSource.Factory(ytProgressive)

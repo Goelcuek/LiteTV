@@ -24,6 +24,7 @@ import dev.litetv.data.Importer
 import dev.litetv.data.Profiles
 import dev.litetv.data.Store
 import dev.litetv.net.PhoneServer
+import dev.litetv.net.TvAuth
 import dev.litetv.net.Updater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -314,7 +315,19 @@ class SettingsActivity : ComponentActivity() {
         val codecLabels = listOf("H.264", "VP9", "AV1")
         val steps = listOf(5, 10, 15, 20, 30, 60)
 
-        return listOf(
+        return listOfNotNull(
+            if (Store.kids) null else
+            Section("Account", "Sign in with Google, like the YouTube TV app. Helps when YouTube asks to \"confirm you're not a bot\".",
+                R.drawable.ic_cat_profile) {
+                if (TvAuth.signedIn) listOf(
+                    Info("Signed in", "Videos YouTube blocks for LiteTV are fetched with your account.", { TvAuth.accountName ?: "Google account" }),
+                    Action("Sign out", "Removes the sign-in from this device. Your profiles and history stay.") {
+                        confirm("Sign out?", "You can sign in again any time.") { TvAuth.signOut(); toast("Signed out"); refresh() }
+                    },
+                ) else listOf(
+                    Action("Sign in", "Shows a code to enter at youtube.com/activate on your phone or computer.") { signIn() },
+                )
+            },
             Section("Playback", "How videos play on this TV.", R.drawable.ic_cat_playback) {
                 listOf(
                     Choice("Maximum quality", "Lower it if videos stall on a slow connection.",
@@ -392,7 +405,7 @@ class SettingsActivity : ComponentActivity() {
                     },
                 )
             },
-            Section("Privacy", "Everything is stored only on this TV. There's no Google account.", R.drawable.ic_cat_privacy) {
+            Section("Privacy", "Everything is stored only on this device. Signing in is optional.", R.drawable.ic_cat_privacy) {
                 listOf(
                     Action("Clear watch history", "Also resets \"For you\" recommendations.", { "${Store.history().size} videos" }) {
                         confirm("Clear watch history?", "This can't be undone.") { Store.clearHistory(); toast("Watch history cleared"); refresh() }
@@ -413,6 +426,48 @@ class SettingsActivity : ComponentActivity() {
                 )
             },
         )
+    }
+
+    private fun signIn() {
+        var job: kotlinx.coroutines.Job? = null
+        var quiet = false // dismissing a dialog ourselves shouldn't cancel the sign-in
+        val dlg = dev.litetv.ui.GlassAlert.Builder(this).setTitle("Sign in")
+            .setMessage("Getting a code from YouTube…")
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener { if (!quiet) job?.cancel() }
+            .create()
+        dlg.show()
+        job = lifecycleScope.launch {
+            try {
+                val code = withContext(Dispatchers.IO) { TvAuth.start() }
+                val site = code.verifyUrl.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+                quiet = true; dlg.dismiss(); quiet = false
+                val wait = dev.litetv.ui.GlassAlert.Builder(this@SettingsActivity).setTitle("Sign in")
+                    .setMessage("On your phone or computer, open\n\n$site\n\nand enter this code:\n\n${code.userCode}\n\nThis screen updates by itself once you're done.")
+                    .setNegativeButton("Cancel", null)
+                    .setOnDismissListener { if (!quiet) job?.cancel() }
+                    .create()
+                wait.show()
+                while (System.currentTimeMillis() < code.expiresAt) {
+                    kotlinx.coroutines.delay(code.intervalSec * 1000L)
+                    if (withContext(Dispatchers.IO) { TvAuth.poll(code) }) {
+                        quiet = true; wait.dismiss()
+                        toast("Signed in" + (TvAuth.accountName?.let { " as $it" } ?: ""))
+                        refresh()
+                        return@launch
+                    }
+                }
+                quiet = true; wait.dismiss()
+                toast("The code expired. Try again.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                quiet = true; runCatching { dlg.dismiss() }
+                dev.litetv.ui.GlassAlert.Builder(this@SettingsActivity).setTitle("Couldn't sign in")
+                    .setMessage(e.message ?: e.javaClass.simpleName)
+                    .setPositiveButton("OK", null).show()
+            }
+        }
     }
 
     private fun confirm(title: String, msg: String, onYes: () -> Unit) {
