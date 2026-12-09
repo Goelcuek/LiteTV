@@ -144,7 +144,10 @@ class App : Application(), ImageLoaderFactory {
         .allowHardware(true)
         .crossfade(false)
         .memoryCache {
-            MemoryCache.Builder(this).maxSizePercent(0.12).build()
+            MemoryCache.Builder(this).maxSizePercent(
+                // Phones have the memory to keep more thumbnails decoded: scrolling back needs no re-decode.
+                if (resources.configuration.smallestScreenWidthDp < 600 && !isTvDevice()) 0.2 else 0.12
+            ).build()
         }
         .diskCache {
             DiskCache.Builder()
@@ -154,6 +157,10 @@ class App : Application(), ImageLoaderFactory {
         }
         .respectCacheHeaders(false)
         .build()
+
+    private fun isTvDevice() =
+        (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)

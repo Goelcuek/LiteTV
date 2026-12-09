@@ -92,8 +92,28 @@ object Device {
     fun isNarrow(c: android.content.Context) = !isTv(c) && c.resources.configuration.screenWidthDp < 600
 
     /** Browsing screens: phones stay upright; TVs and tablets do whatever the screen does. */
+    /**
+     * Phones: ask for the screen's fastest refresh rate (60, 90, 120 Hz…) at the current resolution,
+     * so scrolling and animations are as smooth as the screen allows. Some phones otherwise keep apps at
+     * a lower rate. TVs keep their mode (it is matched to the video).
+     */
+    fun fastestRefresh(a: android.app.Activity) {
+        if (isTv(a) || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return
+        runCatching {
+            @Suppress("DEPRECATION")
+            val disp = a.windowManager.defaultDisplay
+            val cur = disp.mode
+            val best = disp.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            if (best.refreshRate < 59f) return
+            a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
+    }
+
     fun setUpBrowse(a: android.app.Activity) {
         applyTheme(a)
+        fastestRefresh(a)
         if (isPhone(a)) a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         if (!isTv(a)) {
             // Phones and tablets keep the status bar (clock, battery) while browsing.

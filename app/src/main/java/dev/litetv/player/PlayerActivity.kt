@@ -101,6 +101,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         dev.litetv.ui.Device.applyTheme(this, player = true)
+        dev.litetv.ui.Device.fastestRefresh(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
         if (!dev.litetv.ui.Device.isTv(this) && Store.theme == 1 && dev.litetv.ui.GlassPainter.SUPPORTED) {

@@ -132,6 +132,11 @@ class MainActivity : ComponentActivity() {
         nav = findViewById(R.id.nav)
         list.itemAnimator = null
         list.setHasFixedSize(true)
+        if (phone) {
+            // Smooth scrolling: keep more cards ready off-screen and pre-load the next ones.
+            list.setItemViewCacheSize(12)
+            styleWordmark()
+        }
         setUpGlass()
 
         navViews = listOf(
@@ -205,6 +210,18 @@ class MainActivity : ComponentActivity() {
         Section.PLAYLISTS -> showPlaylists()
         Section.SUBS, Section.MUSIC, Section.KIDS -> Unit
         Section.LIBRARY -> showLibrary()
+    }
+
+    /** Phone wordmark: "Lite" in white, "TV" in the logo's red. */
+    private fun styleWordmark() {
+        val t = findViewById<android.widget.TextView>(R.id.nav_logo) ?: return
+        val name = getString(R.string.app_name)
+        val i = name.indexOf("TV")
+        if (i < 0) return
+        t.text = android.text.SpannableString(name).apply {
+            setSpan(android.text.style.ForegroundColorSpan(0xFFFF3B4E.toInt()), i, i + 2, 0)
+        }
+        t.letterSpacing = -0.02f
     }
 
     /** Glass TV menu: the content runs underneath it. Rows indent themselves; other lists get padding. */
