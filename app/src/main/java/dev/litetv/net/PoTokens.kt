@@ -82,14 +82,14 @@ object PoTokens : PoTokenProvider {
                     YoutubeParsingHelper.getYouTubeHeaders(), YoutubeParsingHelper.YOUTUBEI_V1_URL, null, false,
                 )
                 generator?.let { old -> main.post { old.close() } }
-                generator = await { Generator.create(app, it) }
+                generator = await<Generator> { Generator.create(app, it) }
                 // The streaming token must be made exactly once, before any per-video token.
-                streamingPot = await { d -> generator!!.token(visitorData!!, d) }
+                streamingPot = await<String> { d -> generator!!.token(visitorData!!, d) }
             }
             gen = generator!!; visitor = visitorData!!; streaming = streamingPot!!
         }
         val playerPot = try {
-            await { d -> gen.token(videoId, d) }
+            await<String> { d -> gen.token(videoId, d) }
         } catch (t: Throwable) {
             if (fresh || t is BadWebView) throw t
             // The WebView may have lost its state (app was in the background): start over once.
