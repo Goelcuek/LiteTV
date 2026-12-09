@@ -57,6 +57,8 @@ class App : Application(), ImageLoaderFactory {
             Localization.fromLocale(locale),
             ContentCountry(country)
         )
+        // Answers YouTube's "confirm you're not a bot" check (BotGuard in a hidden WebView).
+        dev.litetv.net.PoTokens.install(this)
         setUpPhoneServer()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) {
