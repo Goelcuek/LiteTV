@@ -239,6 +239,11 @@ object Store {
         get() = prefs.getInt("player_buttons", 1)
         set(v) = prefs.edit().putInt("player_buttons", v).apply()
 
+    /** Phones: run at the screen's highest refresh rate (e.g. 120 Hz). */
+    var highRefresh: Boolean
+        get() = prefs.getBoolean("high_refresh", true)
+        set(v) = prefs.edit().putBoolean("high_refresh", v).apply()
+
     /** Look of the app: 0 classic (dark), 1 liquid glass. */
     var theme: Int
         get() = prefs.getInt("theme", 0)

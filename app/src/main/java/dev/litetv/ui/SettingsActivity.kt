@@ -1,5 +1,6 @@
 package dev.litetv.ui
 
+import kotlin.math.roundToInt
 import android.app.AlertDialog
 import android.net.Uri
 import android.os.Bundle
@@ -341,7 +342,11 @@ class SettingsActivity : ComponentActivity() {
                         sizes, { Store.cardSize }) { Store.cardSize = it },
                     Choice("Player buttons", "Size of the buttons shown over a playing video.",
                         sizes, { Store.playerButtons }) { Store.playerButtons = it },
-                )
+                ) + listOfNotNull(Device.bestMode(this).takeIf { !Device.isTv(this) }?.let { m ->
+                    Toggle("${m.refreshRate.roundToInt()} Hz mode",
+                        "Runs LiteTV at your screen's top refresh rate (${m.refreshRate.roundToInt()} Hz) for smoother scrolling and animations. Uses a little more battery.",
+                        { Store.highRefresh }) { Store.highRefresh = it; Device.fastestRefresh(this) }
+                })
             },
             Section("Home & recommendations", "What you see on the home screen and in lists.", R.drawable.ic_home) {
                 listOf(

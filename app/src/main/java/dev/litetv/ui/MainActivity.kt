@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
             top.layoutParams = top.layoutParams.apply { height = (72 * d).toInt() }
             if (live) {
                 bar.background = null
-                bar.glass.apply { source = list; tint = 0x8C1C1C1E.toInt(); blurDp = 22f; pageColor = 0xFF000000.toInt(); on = true }
+                bar.glass.apply { source = list; tint = 0x8C1C1C1E.toInt(); blurDp = 22f; lensDp = 24f; dispersion = 0.5f; pageColor = 0xFF000000.toInt(); on = true }
             }
         } else {
             // Content slides under the side menu so there is something behind the glass.

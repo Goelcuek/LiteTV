@@ -76,9 +76,14 @@ class GlassPainter(private val host: View) {
 
     /** Redraw when what's behind changed (scrolled, a picture loaded); otherwise nothing extra. */
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        if (on && live() && source?.isDirty == true) host.invalidate()
+        if (on && live() && (source?.isDirty == true || moved)) host.invalidate()
+        moved = false
         true
     }
+
+    /** Lists scroll by moving their children, which doesn't mark the list itself as changed. */
+    private var moved = false
+    private val scrolled = ViewTreeObserver.OnScrollChangedListener { moved = true }
 
     /** Off (classic theme): the host shows its normal background and nothing extra is drawn. */
     var on = false
@@ -100,8 +105,14 @@ class GlassPainter(private val host: View) {
     /** Real glass needs Android 12+ and a hardware-drawn window. */
     fun live() = SUPPORTED && source != null && host.isHardwareAccelerated
 
-    fun onAttached() = host.viewTreeObserver.addOnPreDrawListener(preDraw)
-    fun onDetached() = host.viewTreeObserver.removeOnPreDrawListener(preDraw)
+    fun onAttached() {
+        host.viewTreeObserver.addOnPreDrawListener(preDraw)
+        host.viewTreeObserver.addOnScrollChangedListener(scrolled)
+    }
+    fun onDetached() {
+        host.viewTreeObserver.removeOnPreDrawListener(preDraw)
+        host.viewTreeObserver.removeOnScrollChangedListener(scrolled)
+    }
 
     /** Draws the glass; call before the host draws its children. */
     fun draw(c: Canvas) {
@@ -217,8 +228,12 @@ half4 main(float2 coord) {
     float2 p = coord - origin - hs;
     float sd = sdRoundRect(p, hs, radius);
     if (sd > 0.0 || -sd >= refractionHeight) return content.eval(coord);
-    float x = 1.0 - (-sd) / refractionHeight;
-    float bend = (1.0 - sqrt(1.0 - x * x)) * refractionAmount;
+    // How far in from the rim (0 at the rim, 1 where the glass is flat). The bend fades out smoothly and
+    // never changes faster than the content itself moves, so what's behind always slides the same way
+    // you scroll (a steeper curve folds the image over and makes it run backwards near the edge).
+    float t = (-sd) / refractionHeight;
+    float amount = min(refractionAmount, refractionHeight * 0.45);
+    float bend = amount * (1.0 - t) * (1.0 - t);
     float gr = min(radius * 1.5, min(hs.x, hs.y));
     float2 g = normalize(gradRoundRect(p, hs, gr) + normalize(p + float2(0.0001)));
     // Dispersion: red, green and blue bend by different amounts, so edges pick up colour fringes.

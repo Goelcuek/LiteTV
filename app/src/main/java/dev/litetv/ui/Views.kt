@@ -100,15 +100,30 @@ object Device {
     fun fastestRefresh(a: android.app.Activity) {
         if (isTv(a) || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return
         runCatching {
-            @Suppress("DEPRECATION")
-            val disp = a.windowManager.defaultDisplay
-            val cur = disp.mode
-            val best = disp.supportedModes
-                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
-                .maxByOrNull { it.refreshRate } ?: return
-            if (best.refreshRate < 59f) return
-            a.window.attributes = a.window.attributes.apply { preferredDisplayModeId = best.modeId }
+            val on = dev.litetv.data.Store.highRefresh
+            val best = bestMode(a)
+            a.window.attributes = a.window.attributes.apply {
+                preferredDisplayModeId = if (on && best != null) best.modeId else 0
+                preferredRefreshRate = if (on && best != null) best.refreshRate else 0f
+            }
+            // Android 15+: also tell the renderer this window wants its frames at the high rate.
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                a.window.decorView.requestedFrameRate =
+                    if (on) android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+            }
         }
+    }
+
+    /** The fastest mode at the current resolution (null if the screen has only one rate). */
+    fun bestMode(a: android.app.Activity): android.view.Display.Mode? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return null
+        @Suppress("DEPRECATION")
+        val disp = a.windowManager.defaultDisplay
+        val cur = disp.mode
+        return disp.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+            ?.takeIf { it.refreshRate > 61f }
     }
 
     fun setUpBrowse(a: android.app.Activity) {
