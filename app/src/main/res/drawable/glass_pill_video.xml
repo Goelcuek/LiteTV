@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buttons over a playing video: see-through glass with a hairline rim -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape><solid android:color="#D93A3A3C" /><stroke android:width="2dp" android:color="#FFFFFFFF" /><corners android:radius="22dp" /></shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape><solid android:color="#CC3A3A3C" /><stroke android:width="1dp" android:color="#99FFFFFF" /><corners android:radius="22dp" /></shape>
+    </item>
+    <item>
+        <shape><solid android:color="#73161618" /><stroke android:width="1dp" android:color="#40FFFFFF" /><corners android:radius="22dp" /></shape>
+    </item>
+</selector>

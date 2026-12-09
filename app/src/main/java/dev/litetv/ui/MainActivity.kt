@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
         nav = findViewById(R.id.nav)
         list.itemAnimator = null
         list.setHasFixedSize(true)
+        setUpGlass()
 
         navViews = listOf(
             Section.HOME to R.id.nav_home,
@@ -202,6 +203,35 @@ class MainActivity : ComponentActivity() {
         Section.PLAYLISTS -> showPlaylists()
         Section.SUBS, Section.MUSIC, Section.KIDS -> Unit
         Section.LIBRARY -> showLibrary()
+    }
+
+    /** Liquid glass theme: the bars (phone) or the side menu (TV) become real glass over the content. */
+    private fun setUpGlass() {
+        if (Store.theme != 1) return
+        val d = resources.displayMetrics.density
+        val live = GlassPainter.SUPPORTED
+        if (phone) {
+            val top = findViewById<GlassFrameLayout>(R.id.top_glass)
+            val bar = findViewById<GlassFrameLayout>(R.id.nav_glass)
+            // Floating pill tab bar, like the reference design.
+            bar.layoutParams = (bar.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+                setMargins((12 * d).toInt(), 0, (12 * d).toInt(), (12 * d).toInt())
+            }
+            bar.glass.radiusPx = 32 * d
+            bar.clipToOutline = true
+            if (live) {
+                top.background = null
+                top.glass.apply { source = list; tint = 0x8C000000.toInt(); rim = false; pageColor = 0xFF000000.toInt(); on = true }
+                bar.background = null
+                bar.glass.apply { source = list; tint = 0x59161618; pageColor = 0xFF000000.toInt(); on = true }
+            }
+        } else if (live) {
+            val side = nav as GlassLinearLayout
+            side.background = null
+            side.glass.apply {
+                source = findViewById(R.id.content_frame); tint = 0x99101012.toInt(); pageColor = 0xFF000000.toInt(); on = true
+            }
+        }
     }
 
     // ---------------------------------------------------------------- side menu

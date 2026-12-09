@@ -5,6 +5,7 @@
 
     <!-- Content sits right of the collapsed (72dp) menu; the expanded menu overlays it. -->
     <FrameLayout
+        android:id="@+id/content_frame"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_marginStart="72dp">
@@ -41,7 +42,7 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <LinearLayout
+    <dev.litetv.ui.GlassLinearLayout
         android:id="@+id/nav"
         android:layout_width="220dp"
         android:layout_height="match_parent"
@@ -74,5 +75,5 @@
         <TextView android:id="@+id/nav_playlists" style="@style/NavItem" android:drawableStart="@drawable/ic_playlist" android:text="Playlists" />
         <TextView android:id="@+id/nav_history" style="@style/NavItem" android:drawableStart="@drawable/ic_history" android:text="History" />
         <TextView android:id="@+id/nav_settings" style="@style/NavItem" android:drawableStart="@drawable/ic_settings" android:text="Settings" />
-    </LinearLayout>
+    </dev.litetv.ui.GlassLinearLayout>
 </FrameLayout>

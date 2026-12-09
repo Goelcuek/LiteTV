@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round back button with a glass rim -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <layer-list>
+            <item><shape android:shape="oval"><gradient android:angle="315" android:startColor="#FFFFFFFF" android:centerColor="#59FFFFFF" android:endColor="#CCFFFFFF" /></shape></item>
+            <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape android:shape="oval"><solid android:color="#3A3A3C" /></shape></item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item><shape android:shape="oval"><gradient android:angle="315" android:startColor="#59FFFFFF" android:centerColor="#12FFFFFF" android:endColor="#40FFFFFF" /></shape></item>
+            <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape android:shape="oval"><solid android:color="#0E0E10" /></shape></item>
+        </layer-list>
+    </item>
+</selector>

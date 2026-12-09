@@ -90,7 +90,14 @@ class SettingsActivity : ComponentActivity() {
         val start = (savedInstanceState?.getInt("section") ?: 0).coerceIn(0, sections.size - 1)
         show(start)
         categories.getChildAt(start).requestFocus()
+        if (grouped) {
+            rowsBox.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.glass_group)
+            rowsBox.setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, (6 * resources.displayMetrics.density).toInt())
+            rowsBox.clipToOutline = true
+            rowsBox.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        }
         if (narrow) {
+            styleForPhone()
             // Phone held upright: the category list fills the screen; a tap opens one.
             val d = resources.displayMetrics.density
             findViewById<View>(R.id.cat_panel).layoutParams.width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -101,6 +108,53 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private val narrow by lazy { Device.isNarrow(this) }
+
+    /** Liquid glass: settings sit in rounded grouped cards, like the reference design. */
+    private val grouped get() = Store.theme == 1
+
+    private fun roundBack(onClick: () -> Unit): View {
+        val d = resources.displayMetrics.density
+        return android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_arrow_back)
+            background = Device.themed(this@SettingsActivity, R.attr.ltRoundButton)
+            val p = (12 * d).toInt()
+            setPadding(p, p, p, p)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Back"
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
+                bottomMargin = (20 * d).toInt()
+            }
+        }
+    }
+
+    /** Phone look: round back buttons, big titles, grouped category card with chevrons. */
+    private fun styleForPhone() {
+        val d = resources.displayMetrics.density
+        val panel = findViewById<LinearLayout>(R.id.cat_panel)
+        panel.background = null
+        panel.addView(roundBack { finish() }, 0)
+        (panel.getChildAt(1) as? TextView)?.apply {
+            setCompoundDrawablesRelative(null, null, null, null)
+            textSize = 34f
+            setPadding((8 * d).toInt(), 0, 0, 0)
+        }
+        profileText.setPadding((8 * d).toInt(), 0, 0, 0)
+        if (grouped) {
+            categories.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.glass_group)
+            categories.setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+        }
+        for (k in 0 until categories.childCount) (categories.getChildAt(k) as? TextView)?.apply {
+            val icon = compoundDrawablesRelative[0]
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null,
+                androidx.core.content.ContextCompat.getDrawable(this@SettingsActivity, R.drawable.ic_chevron_right), null)
+            (layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = if (grouped) 0 else (6 * d).toInt()
+        }
+        val content = scroll.getChildAt(0) as LinearLayout
+        content.addView(roundBack { @Suppress("DEPRECATION") onBackPressed() }, 0)
+        sectionTitle.textSize = 34f
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -161,6 +215,16 @@ class SettingsActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { if (rows.getOrNull(idx) is Choice) activate(idx, +1); true }
                     else -> false
                 }
+            }
+            if (grouped) {
+                // Grouped card: rows touch, separated by an inset hairline.
+                (v.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = 0
+                if (idx > 0) rowsBox.addView(View(this).apply {
+                    setBackgroundColor(0xFF38383A.toInt())
+                    layoutParams = LinearLayout.LayoutParams(-1, maxOf(1, (0.5f * resources.displayMetrics.density).toInt())).apply {
+                        marginStart = (24 * resources.displayMetrics.density).toInt()
+                    }
+                })
             }
             rowsBox.addView(v)
         }

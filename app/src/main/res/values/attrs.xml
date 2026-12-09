@@ -16,4 +16,9 @@
     <attr name="ltSettingTitle" format="reference|color" />
     <attr name="ltSettingDesc" format="reference|color" />
     <attr name="ltSettingValue" format="reference|color" />
+    <attr name="ltTopBarBg" format="reference" />
+    <attr name="ltTabBg" format="reference" />
+    <attr name="ltTabText" format="reference|color" />
+    <attr name="ltSwitchTrack" format="reference" />
+    <attr name="ltRoundButton" format="reference" />
 </resources>

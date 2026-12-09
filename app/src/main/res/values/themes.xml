@@ -22,12 +22,17 @@
         <item name="ltSettingTitle">@color/setting_title</item>
         <item name="ltSettingDesc">@color/setting_desc</item>
         <item name="ltSettingValue">@color/setting_value</item>
+        <item name="ltTopBarBg">@drawable/page_classic</item>
+        <item name="ltTabBg">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="ltTabText">@color/nav_text</item>
+        <item name="ltSwitchTrack">@drawable/switch_track</item>
+        <item name="ltRoundButton">@drawable/round_button_classic</item>
     </style>
 
     <!-- Liquid glass: frosted see-through surfaces over a soft colour glow -->
     <style name="Theme.LiteTV.Glass">
         <item name="android:windowBackground">@drawable/glass_window</item>
-        <item name="android:colorPrimaryDark">#0B1024</item>
+        <item name="android:colorPrimaryDark">#000000</item>
         <item name="ltCardBg">@drawable/glass_card</item>
         <item name="ltPillBg">@drawable/glass_pill</item>
         <item name="ltNavBg">@drawable/glass_nav</item>
@@ -43,6 +48,11 @@
         <item name="ltSettingTitle">@color/glass_setting_title</item>
         <item name="ltSettingDesc">@color/glass_setting_desc</item>
         <item name="ltSettingValue">@color/glass_setting_value</item>
+        <item name="ltTopBarBg">@drawable/glass_top_bar</item>
+        <item name="ltTabBg">@drawable/glass_tab</item>
+        <item name="ltTabText">@color/glass_tab_text</item>
+        <item name="ltSwitchTrack">@drawable/switch_track_ios</item>
+        <item name="ltRoundButton">@drawable/round_button_glass</item>
     </style>
 
     <style name="Theme.LiteTV.Player">
@@ -51,7 +61,7 @@
 
     <style name="Theme.LiteTV.Player.Glass">
         <item name="ltCardBg">@drawable/glass_card</item>
-        <item name="ltPillBg">@drawable/glass_pill</item>
+        <item name="ltPillBg">@drawable/glass_pill_video</item>
         <item name="ltNavBg">@drawable/glass_nav</item>
         <item name="ltNavPanelBg">@drawable/glass_panel</item>
         <item name="ltSettingRowBg">@drawable/glass_row</item>
@@ -65,6 +75,11 @@
         <item name="ltSettingTitle">@color/glass_setting_title</item>
         <item name="ltSettingDesc">@color/glass_setting_desc</item>
         <item name="ltSettingValue">@color/glass_setting_value</item>
+        <item name="ltTopBarBg">@drawable/glass_top_bar</item>
+        <item name="ltTabBg">@drawable/glass_tab</item>
+        <item name="ltTabText">@color/glass_tab_text</item>
+        <item name="ltSwitchTrack">@drawable/switch_track_ios</item>
+        <item name="ltRoundButton">@drawable/round_button_glass</item>
     </style>
 
     <!-- Phone player action chips -->
@@ -105,8 +120,8 @@
         <item name="android:ellipsize">end</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
-        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
-        <item name="android:textColor">@color/nav_text</item>
+        <item name="android:background">?attr/ltTabBg</item>
+        <item name="android:textColor">?attr/ltTabText</item>
         <item name="android:textSize">11sp</item>
     </style>
 

@@ -1,89 +1,102 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Phone home: top bar, one vertical feed, tabs along the bottom. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Phone home: the feed fills the screen and scrolls under a glass top bar and a floating glass tab bar. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent"
-    android:orientation="vertical">
+    android:background="@android:color/transparent">
 
-    <LinearLayout
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/list"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingTop="56dp"
+        android:paddingBottom="96dp" />
+
+    <ProgressBar
+        android:id="@+id/loading"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="center"
+        android:indeterminateTint="@color/accent"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/message"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:padding="32dp"
+        android:textColor="@color/text_dim"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
+    <dev.litetv.ui.GlassFrameLayout
+        android:id="@+id/top_glass"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="4dp">
+        android:layout_gravity="top"
+        android:background="?attr/ltTopBarBg">
 
-        <TextView
-            android:id="@+id/nav_logo"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:drawableStart="@drawable/ic_logo"
-            android:drawablePadding="10dp"
-            android:gravity="center_vertical"
-            android:singleLine="true"
-            android:text="@string/app_name"
-            android:textColor="@color/text"
-            android:textSize="21sp"
-            android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/nav_search"
-            style="@style/TopIcon"
-            android:contentDescription="Search"
-            android:src="@drawable/ic_search" />
-
-        <ImageView
-            android:id="@+id/nav_settings"
-            style="@style/TopIcon"
-            android:contentDescription="Settings"
-            android:src="@drawable/ic_settings" />
-    </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/list"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="16dp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="4dp">
 
-        <ProgressBar
-            android:id="@+id/loading"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_gravity="center"
-            android:indeterminateTint="@color/accent"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/nav_logo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:drawableStart="@drawable/ic_logo"
+                android:drawablePadding="10dp"
+                android:gravity="center_vertical"
+                android:singleLine="true"
+                android:text="@string/app_name"
+                android:textColor="@color/text"
+                android:textSize="21sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/message"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:padding="32dp"
-            android:textColor="@color/text_dim"
-            android:textSize="16sp"
-            android:visibility="gone" />
-    </FrameLayout>
+            <ImageView
+                android:id="@+id/nav_search"
+                style="@style/TopIcon"
+                android:contentDescription="Search"
+                android:src="@drawable/ic_search" />
 
-    <LinearLayout
-        android:id="@+id/nav"
+            <ImageView
+                android:id="@+id/nav_settings"
+                style="@style/TopIcon"
+                android:contentDescription="Settings"
+                android:src="@drawable/ic_settings" />
+        </LinearLayout>
+    </dev.litetv.ui.GlassFrameLayout>
+
+    <dev.litetv.ui.GlassFrameLayout
+        android:id="@+id/nav_glass"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:background="?attr/ltBarBg"
-        android:orientation="horizontal">
+        android:layout_height="64dp"
+        android:layout_gravity="bottom"
+        android:background="?attr/ltBarBg">
 
-        <TextView android:id="@+id/nav_home" style="@style/NavTab" android:drawableTop="@drawable/ic_home" android:text="Home" />
-        <TextView android:id="@+id/nav_music" style="@style/NavTab" android:drawableTop="@drawable/ic_music" android:text="Music" />
-        <TextView android:id="@+id/nav_kids" style="@style/NavTab" android:drawableTop="@drawable/ic_kids" android:text="Kids" />
-        <TextView android:id="@+id/nav_subs" style="@style/NavTab" android:drawableTop="@drawable/ic_subs" android:text="Subscriptions" />
-        <TextView android:id="@+id/nav_library" style="@style/NavTab" android:drawableTop="@drawable/ic_playlist" android:text="Library" />
-    </LinearLayout>
-</LinearLayout>
+        <LinearLayout
+            android:id="@+id/nav"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="5dp">
+
+            <TextView android:id="@+id/nav_home" style="@style/NavTab" android:drawableTop="@drawable/ic_home" android:text="Home" />
+            <TextView android:id="@+id/nav_music" style="@style/NavTab" android:drawableTop="@drawable/ic_music" android:text="Music" />
+            <TextView android:id="@+id/nav_kids" style="@style/NavTab" android:drawableTop="@drawable/ic_kids" android:text="Kids" />
+            <TextView android:id="@+id/nav_subs" style="@style/NavTab" android:drawableTop="@drawable/ic_subs" android:text="Subscriptions" />
+            <TextView android:id="@+id/nav_library" style="@style/NavTab" android:drawableTop="@drawable/ic_playlist" android:text="Library" />
+        </LinearLayout>
+    </dev.litetv.ui.GlassFrameLayout>
+</FrameLayout>

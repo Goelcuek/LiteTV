@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Phone top/bottom bars: frosted strip with a hairline highlight -->
+<!-- Bar fallback where real glass isn't available (before Android 12) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape>
-            <gradient android:angle="270" android:startColor="#A6181E36" android:endColor="#BF10142A" />
-        </shape>
-    </item>
-    <item android:gravity="top" android:height="1dp">
-        <shape><solid android:color="#33FFFFFF" /></shape>
-    </item>
-</layer-list>
+            <item><shape><gradient android:angle="315" android:startColor="#59FFFFFF" android:centerColor="#12FFFFFF" android:endColor="#40FFFFFF" /><corners android:radius="32dp" /></shape></item>
+            <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape><solid android:color="#F21C1C1E" /><corners android:radius="31dp" /></shape></item>
+        </layer-list>
