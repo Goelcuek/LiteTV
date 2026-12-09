@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch { Updater.checkInBackground(this@MainActivity) }
+        showLastCrash()
         // More than one person uses this TV: ask who's watching.
         if (savedInstanceState == null && Profiles.all().size > 1 && !Store.kids) {
             ProfileUi.pick(this) { recreate() }
@@ -232,6 +233,29 @@ class MainActivity : ComponentActivity() {
                 source = findViewById(R.id.content_frame); tint = 0x99101012.toInt(); pageColor = 0xFF000000.toInt(); on = true
             }
         }
+    }
+
+    /** If LiteTV crashed last time, show what happened so it can be sent to the developer. */
+    private fun showLastCrash() {
+        val f = filesDir.resolve(dev.litetv.App.CRASH_FILE)
+        if (!f.exists()) return
+        val text = runCatching { f.readText() }.getOrDefault("")
+        f.delete()
+        if (text.isBlank()) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("LiteTV closed unexpectedly last time")
+            .setMessage(text.take(3000))
+            .setPositiveButton("Share") { _, _ ->
+                startActivity(Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share crash report"))
+            }
+            .setNeutralButton("Copy") { _, _ ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("LiteTV crash", text))
+                toast("Copied")
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     // ---------------------------------------------------------------- side menu

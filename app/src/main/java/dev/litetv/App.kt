@@ -38,6 +38,18 @@ class App : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Keep the details of a crash so the next launch can show them (and they can be shared).
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+                filesDir.resolve(CRASH_FILE).writeText(
+                    "LiteTV $v · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MODEL}\n\n" +
+                        android.util.Log.getStackTraceString(e)
+                )
+            }
+            previous?.uncaughtException(t, e)
+        }
         val locale = Locale.getDefault()
         val country = locale.country.ifEmpty { "US" }
         NewPipe.init(
@@ -153,5 +165,6 @@ class App : Application(), ImageLoaderFactory {
     companion object {
         lateinit var instance: App
             private set
+        const val CRASH_FILE = "last_crash.txt"
     }
 }

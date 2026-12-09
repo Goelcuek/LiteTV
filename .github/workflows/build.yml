@@ -54,6 +54,10 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "out/LiteTV-${VERSION_NAME}.apk"
           ls -la out
 
+      # Opens every screen in both themes on a phone and a TV layout; a crash stops the release.
+      - name: Screen smoke tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: LiteTV-apk
