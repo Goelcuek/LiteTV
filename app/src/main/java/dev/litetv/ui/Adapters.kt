@@ -48,6 +48,24 @@ class CardAdapter(
         val v = LayoutInflater.from(parent.context)
             .inflate(if (phone) R.layout.item_card_phone else R.layout.item_card, parent, false)
         if (fixedWidthPx > 0) v.layoutParams = v.layoutParams.apply { width = fixedWidthPx }
+        if (phone) {
+            val d = v.resources.displayMetrics.density
+            // Rounded pictures with room around them.
+            v.findViewById<View>(R.id.thumb_frame).apply {
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, o: android.graphics.Outline) =
+                        o.setRoundRect(0, 0, view.width, view.height, 14 * d)
+                }
+                clipToOutline = true
+            }
+            if (dev.litetv.data.Store.cardSize == 0) {
+                // Two small cards side by side: no avatar, tighter text, so titles aren't squeezed.
+                v.findViewById<View>(R.id.avatar).visibility = View.GONE
+                (v.findViewById<View>(R.id.title).parent as View).let { (it.layoutParams as ViewGroup.MarginLayoutParams).marginStart = 0 }
+                v.findViewById<TextView>(R.id.title).textSize = 14f
+                v.findViewById<TextView>(R.id.subtitle).textSize = 11.5f
+            }
+        }
         return VH(v)
     }
 
@@ -103,7 +121,7 @@ class CardAdapter(
                 val hue = ((name.hashCode() % 360) + 360) % 360
                 (a.background.mutate() as? android.graphics.drawable.GradientDrawable)
                     ?.setColor(android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.45f, 0.55f)))
-                a.visibility = if (c.type == Card.CHANNEL) View.GONE else View.VISIBLE
+                a.visibility = if (c.type == Card.CHANNEL || dev.litetv.data.Store.cardSize == 0) View.GONE else View.VISIBLE
             }
             val isChannel = c.type == Card.CHANNEL
             thumb.scaleType = if (isChannel) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
