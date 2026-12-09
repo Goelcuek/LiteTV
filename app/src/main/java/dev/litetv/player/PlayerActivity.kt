@@ -1022,6 +1022,15 @@ class PlayerActivity : ComponentActivity() {
     private fun compactPhoneControls() {
         if (dev.litetv.ui.Device.isTv(this)) return
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+        // Slim bottom strip: time sits just under the seek bar, no heavy black band.
+        val d = resources.displayMetrics.density
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.apply {
+            setBackgroundColor(0)
+            layoutParams = layoutParams.apply { height = (36 * d).toInt() }
+        }
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.apply {
+            (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { it.bottomMargin = (18 * d).toInt(); layoutParams = it }
+        }
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_center_controls)?.apply { scaleX = 0.72f; scaleY = 0.72f }
         timeBar?.apply {
             setPlayedColor(0xFFFFFFFF.toInt()); setScrubberColor(0xFFFFFFFF.toInt())

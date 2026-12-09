@@ -49,13 +49,13 @@
         android:background="?attr/ltNavPanelBg"
         android:elevation="12dp"
         android:orientation="vertical"
-        android:paddingTop="28dp">
+        android:paddingTop="20dp">
 
         <TextView
             android:id="@+id/nav_logo"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="10dp"
             android:drawableStart="@drawable/ic_logo"
             android:drawablePadding="26dp"
             android:gravity="center_vertical"

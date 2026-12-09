@@ -130,6 +130,15 @@ class PhonePlayerUi(
         return g
     }
 
+    /** Sideways the title and buttons bar sits between the round buttons, never under them. */
+    private fun topBarPad(on: Boolean) {
+        val bar = a.findViewById<View>(R.id.top_bar) ?: return
+        val m = (8 * d).toInt()
+        val start = if (on) size() + 2 * m else (32 * d).toInt()
+        val end = if (on) 2 * size() + 3 * m else (32 * d).toInt()
+        bar.setPaddingRelative(start, bar.paddingTop, end, bar.paddingBottom)
+    }
+
     /** Lays the screen out for the current orientation (call on every configuration change). */
     fun applyOrientation() {
         val w = a.resources.displayMetrics.widthPixels
@@ -140,7 +149,9 @@ class PhonePlayerUi(
             area.visibility = View.VISIBLE
             moveComments(intoArea = true)
             fullBtn.setImageResource(R.drawable.ic_fullscreen)
+            topBarPad(false)
         } else {
+            topBarPad(true)
             row.layoutParams = FrameLayout.LayoutParams(-1, -1)
             area.visibility = View.GONE
             moveComments(intoArea = false)

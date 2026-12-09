@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating frosted menu where live blur isn't available: smoky glass, sheen, light-catching rim. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><gradient android:angle="315" android:startColor="#80FFFFFF" android:centerColor="#1AFFFFFF" android:endColor="#4DFFFFFF" /><corners android:radius="26dp" /></shape></item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape><gradient android:angle="270" android:startColor="#F2202024" android:endColor="#F5141416" /><corners android:radius="25dp" /></shape></item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape><gradient android:angle="270" android:startColor="#14FFFFFF" android:centerColor="#00FFFFFF" android:endColor="#00FFFFFF" /><corners android:radius="25dp" /></shape></item>
+</layer-list>

@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
         // The side menu expands while it has focus and collapses to icons when you leave it.
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
             setNavExpanded(newFocus != null && isInside(newFocus, nav))
+            if (newFocus != null && isInside(newFocus, list)) lastContent = newFocus
         }
         // Touch/mouse: tapping the content collapses it too.
         list.setOnTouchListener { _, _ -> setNavExpanded(false); false }
@@ -209,14 +210,14 @@ class MainActivity : ComponentActivity() {
     /** Glass TV menu: the content runs underneath it. Rows indent themselves; other lists get padding. */
     private fun fitUnderNav() {
         if (phone || Store.theme != 1) return
-        val lead = (if (list.adapter is RowAdapter) 16 else 88) * resources.displayMetrics.density
+        val lead = (if (list.adapter is RowAdapter) 16 else 100) * resources.displayMetrics.density
         list.setPaddingRelative(lead.toInt(), list.paddingTop, list.paddingEnd, list.paddingBottom)
     }
 
     /** Liquid glass theme: the bars (phone) or the side menu (TV) become real glass over the content. */
     private fun setUpGlass() {
         val d = resources.displayMetrics.density
-        rowLeadPx = if (!phone && Store.theme == 1) (72 * d).toInt() else 0
+        rowLeadPx = if (!phone && Store.theme == 1) (84 * d).toInt() else 0
         if (Store.theme != 1) return
         val live = GlassPainter.SUPPORTED
         if (phone) {
@@ -241,11 +242,20 @@ class MainActivity : ComponentActivity() {
                 (findViewById<View>(R.id.content_frame).layoutParams as android.widget.FrameLayout.LayoutParams).apply { marginStart = 0 }
             fitUnderNav()
         }
-        if (!phone && live) {
+        if (!phone) {
+            // A floating rounded glass panel, like the phone's tab bar.
             val side = nav as GlassLinearLayout
-            side.background = null
-            side.glass.apply {
-                source = findViewById(R.id.content_frame); tint = 0x99101012.toInt(); pageColor = 0xFF000000.toInt(); on = true
+            val m = (8 * d).toInt()
+            side.layoutParams = (side.layoutParams as android.widget.FrameLayout.LayoutParams).apply { setMargins(m, m, 0, m) }
+            side.glass.radiusPx = 26 * d
+            side.clipToOutline = true
+            side.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.glass_panel_float)
+            if (live) {
+                side.background = null
+                side.glass.apply {
+                    source = findViewById(R.id.content_frame); tint = 0xB3141417.toInt(); blurDp = 28f
+                    pageColor = 0xFF000000.toInt(); on = true
+                }
             }
         }
     }
@@ -543,6 +553,37 @@ class MainActivity : ComponentActivity() {
     // ---------------------------------------------------------------- settings
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    /** The content view that last had focus, so Right from the menu returns to it. */
+    private var lastContent: View? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!phone && event.action == KeyEvent.ACTION_DOWN) {
+            val f = currentFocus
+            if (f != null && isInside(f, nav) && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                // Back to where you were in the content, not whatever happens to sit next to the menu.
+                val back = lastContent?.takeIf { it.isAttachedToWindow && it.isShown && isInside(it, list) }
+                if (back != null && back.requestFocus()) return true
+                focusContent(); return true
+            }
+            if (f != null && isInside(f, list) && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                // Left from the first video of a row opens the menu (never jumps to another row).
+                val rv = f.parent as? RecyclerView
+                val lm = rv?.layoutManager as? LinearLayoutManager
+                if (rv != null && rv !== list && lm != null && lm.orientation == RecyclerView.HORIZONTAL) {
+                    if (rv.getChildAdapterPosition(f) == 0) { focusNav(); return true }
+                } else {
+                    val next = android.view.FocusFinder.getInstance().findNextFocus(window.decorView as android.view.ViewGroup, f, View.FOCUS_LEFT)
+                    if (next == null || (!isInside(next, nav) && next.parent !== f.parent)) { focusNav(); return true }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun focusNav() {
+        (navViews[section] ?: navViews.getValue(Section.HOME)).requestFocus()
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_SEARCH && !Store.kids) {
