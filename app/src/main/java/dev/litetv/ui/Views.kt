@@ -94,6 +94,24 @@ object Device {
     /** Browsing screens: phones stay upright; TVs and tablets do whatever the screen does. */
     fun setUpBrowse(a: android.app.Activity) {
         if (isPhone(a)) a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        if (!isTv(a)) keepClearOfSystemBars(a)
+    }
+
+    /**
+     * Newer Android draws apps behind the status/navigation bars: pad the screen so nothing
+     * (like the bottom tabs) ends up under the system buttons or the keyboard.
+     */
+    fun keepClearOfSystemBars(a: android.app.Activity) {
+        val content = a.findViewById<android.view.View>(android.R.id.content) ?: return
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+            val t = androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            val bars = insets.getInsets(t)
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(content)
     }
 
     /** Grid columns for the space available ([usedDp] = menu and padding beside the grid). */

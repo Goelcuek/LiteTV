@@ -45,6 +45,8 @@ class CardAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_card, parent, false)
         if (fixedWidthPx > 0) v.layoutParams = v.layoutParams.apply { width = fixedWidthPx }
+        // Phone lists: short titles take one line (TV grids keep two so cards line up).
+        if (fixedWidthPx == 0 && Device.isNarrow(parent.context)) v.findViewById<TextView>(R.id.title).minLines = 1
         return VH(v)
     }
 
