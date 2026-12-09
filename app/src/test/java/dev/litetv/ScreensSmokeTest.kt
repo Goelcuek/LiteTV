@@ -53,6 +53,32 @@ abstract class ScreensSmokeBase {
     }
 
     @Suppress("unused")
+    /** Opens and closes menus (list, single choice, buttons, custom view) in both themes. */
+    @Test fun menus() {
+        for (theme in listOf(0, 1)) {
+            Store.theme = theme
+            ActivityScenario.launch(MainActivity::class.java).use { sc ->
+                idle()
+                sc.onActivity { a ->
+                    val d1 = dev.litetv.ui.GlassAlert.Builder(a).setTitle("Options").setMessage("Pick one")
+                        .setItems(arrayOf("Quality", "Speed")) { _, _ -> }
+                        .setPositiveButton("OK", null).setNegativeButton("Cancel", null).setNeutralButton("More", null)
+                        .show()
+                    idle()
+                    org.junit.Assert.assertTrue(d1.isShowing)
+                    d1.dismiss(); idle()
+                    org.junit.Assert.assertFalse(d1.isShowing)
+                    val d2 = dev.litetv.ui.GlassAlert.Builder(a).setTitle("Speed")
+                        .setSingleChoiceItems(arrayOf("1x", "2x"), 1) { d, _ -> d.dismiss() }
+                        .setView(android.widget.EditText(a))
+                        .show()
+                    idle(); d2.cancel(); idle()
+                }
+            }
+        }
+        Store.theme = 0
+    }
+
     private fun unused(i: Intent) = i
 }
 
