@@ -27,9 +27,7 @@ object Nav {
         when (c.type) {
             Card.CHANNEL -> a.startActivity(ChannelActivity.intent(a, c.url, c.title))
             Card.PLAYLIST -> a.startActivity(PlaylistActivity.intent(a, c.url, c.title))
-            else -> {
-                if (Store.showDetails) a.startActivity(DetailsActivity.intent(a, c.url, c.title)) else play(a, c)
-            }
+            else -> play(a, c)
         }
     }
 

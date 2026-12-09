@@ -4,9 +4,9 @@ A fast, lightweight YouTube client for **Android TV / Google TV / Fire TV**.
 No Google account, no ads, no Play Services. The release APK is a few MB.
 
 ## Features
-- **Home:** a **"For you"** banner and rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
+- **Home:** rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
 - **Search** with live suggestions, recent searches, **voice search** and **filters** (type, upload date, length, sort)
-- **Video details** page: description, stats with **dislike counts** (Return YouTube Dislike), **comments**, related videos
+- Selecting a video plays it right away; long-press → **Details** for the page with description, stats with **dislike counts** (Return YouTube Dislike), **comments**, related videos
 - **Channels** with Videos / Shorts / Live / Playlists tabs; YouTube **playlists**, and **your own playlists** stored on the TV
 - Local **subscriptions**, **watch later**, history with resume, **hide watched videos**, **"Don't recommend this channel"**
 - **Profiles** with separate history and recommendations, and **kids profiles** (only subscribed channels, PIN-protected)
@@ -15,7 +15,7 @@ No Google account, no ads, no Play Services. The release APK is a few MB.
 - **Phone page:** open `http://<tv-ip>:8090` on a phone on the same Wi-Fi while LiteTV is open to **play a link on the TV**, **import subscriptions** (Google Takeout / NewPipe), and **back up / restore** everything
 - **Made-for-kids videos** (YouTube blocks these for third-party clients) play through an experimental fallback at 360p
 - Option to **hide Shorts**; **in-app updates** from GitHub Releases; Android TV **home-screen channel** and **Play Next** row
-- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: **left/right** skip (10 s by default, set in Settings), **OK** plays/pauses, **Up** opens chapters (or the top buttons), channel up/down jump chapters, **Menu / Info** opens player options
+- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: **left/right** skip (10 s by default, set in Settings), **OK** plays/pauses, **Up** opens chapters (or the top buttons), **Down** shows recommendations over the video (plus Watch later, Add to playlist, Subscribe, Description) while it keeps playing, channel up/down jump chapters, **Menu / Info** opens player options
 
 ## Why it's light
 | Choice | Effect |

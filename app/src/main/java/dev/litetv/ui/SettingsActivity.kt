@@ -222,8 +222,6 @@ class SettingsActivity : ComponentActivity() {
                         { Store.sponsorBlock }) { Store.sponsorBlock = it },
                     Toggle("Audio only", "Plays just the sound. Uses much less data; good for music and podcasts.",
                         { Store.audioOnly }) { Store.audioOnly = it },
-                    Toggle("Show details before playing", "Opening a video shows its page first instead of playing right away.",
-                        { Store.showDetails }) { Store.showDetails = it },
                 )
             },
             Section("Home & recommendations", "What you see on the home screen and in lists.", R.drawable.ic_home) {

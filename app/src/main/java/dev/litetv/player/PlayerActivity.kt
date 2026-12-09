@@ -132,6 +132,10 @@ class PlayerActivity : ComponentActivity() {
         playerView.setControllerShowTimeoutMs(4000)
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
             topBar.visibility = v
+            // The recommendations panel sits where the controls would: keep them out of its way.
+            if (v == View.VISIBLE && ::recsPanel.isInitialized && recsPanel.visibility == View.VISIBLE) {
+                playerView.post { playerView.hideController() }
+            }
             handler.removeCallbacks(chapterTick)
             if (v == View.VISIBLE) chapterTick.run()
         })
@@ -161,6 +165,7 @@ class PlayerActivity : ComponentActivity() {
             itemAnimator = null
         }
         findViewById<View>(R.id.btn_play_next).setOnClickListener { playNextNow() }
+        setUpRecs()
         findViewById<View>(R.id.btn_cancel_next).setOnClickListener { cancelCountdown() }
 
         handleIntent(intent)
@@ -190,6 +195,7 @@ class PlayerActivity : ComponentActivity() {
         audioTrackId = null
         related = emptyList()
         if (commentsPanel.visibility == View.VISIBLE) closeComments()
+        if (recsPanel.visibility == View.VISIBLE) closeRecs()
         commentsUrl = null
         preview.setFrames(emptyList())
         playerView.setExtraAdGroupMarkers(null, null)
@@ -329,6 +335,8 @@ class PlayerActivity : ComponentActivity() {
                 if (Store.audioOnly) loadArtwork(v)
                 related = v.related.filter { it.type == Card.VIDEO && !it.live }.visible().kidsSafe()
                 Store.addRelated(v.title, related)
+                updateRecs()
+                updateRecActions()
                 if (related.isEmpty() && !v.live) {
                     // YouTube sent no related videos: find similar ones for "up next".
                     launch {
@@ -336,6 +344,7 @@ class PlayerActivity : ComponentActivity() {
                         if (video === v) {
                             related = found
                             Store.addRelated(v.title, found)
+                            updateRecs()
                         }
                     }
                 }
@@ -422,6 +431,7 @@ class PlayerActivity : ComponentActivity() {
     private var nextTitle: String? = null
 
     private fun onEnded() {
+        if (recsPanel.visibility == View.VISIBLE) closeRecs(showControls = false)
         pendingSeekMs = 0
         saveProgress(finished = true)
         if (sleepAfterVideo) {
@@ -636,6 +646,137 @@ class PlayerActivity : ComponentActivity() {
         playerView.showController()
     }
 
+
+    // ---------------------------------------------------------------- recommendations overlay
+
+    private lateinit var recsPanel: View
+    private lateinit var recsList: RecyclerView
+    private lateinit var recsAdapter: CardAdapter
+    private lateinit var laterBtn: TextView
+    private lateinit var subscribeBtn: TextView
+
+    private fun setUpRecs() {
+        recsPanel = findViewById(R.id.recs_panel)
+        recsList = findViewById(R.id.recs_list)
+        laterBtn = findViewById(R.id.btn_later)
+        subscribeBtn = findViewById(R.id.btn_subscribe)
+        recsAdapter = CardAdapter(
+            onClick = { c ->
+                saveProgress()
+                closeRecs(showControls = false)
+                playUrl(c.url, c.title)
+            },
+            onLongClick = { c -> dev.litetv.ui.Nav.menu(this, c) },
+            fixedWidthPx = (220 * resources.displayMetrics.density).toInt(),
+        )
+        recsList.layoutManager = dev.litetv.ui.RowLayoutManager(this)
+        recsList.adapter = recsAdapter
+        recsList.itemAnimator = null
+
+        laterBtn.setOnClickListener {
+            val v = video ?: return@setOnClickListener
+            val on = !Store.isLater(v.url)
+            Store.setLater(v.toCard(player?.currentPosition ?: 0), on)
+            toast(if (on) "Saved to Watch later" else "Removed from Watch later")
+            updateRecActions()
+        }
+        findViewById<View>(R.id.btn_playlist).setOnClickListener {
+            val v = video ?: return@setOnClickListener
+            dev.litetv.ui.Nav.addToPlaylist(this, v.toCard())
+        }
+        subscribeBtn.setOnClickListener {
+            val v = video ?: return@setOnClickListener
+            val ch = v.uploaderUrl ?: return@setOnClickListener
+            val on = !Store.isSubscribed(ch)
+            Store.setSubscribed(Card(Card.CHANNEL, ch, v.uploader, channelUrl = ch, channelName = v.uploader), on)
+            toast(if (on) "Subscribed to ${v.uploader}" else "Unsubscribed from ${v.uploader}")
+            updateRecActions()
+        }
+        findViewById<View>(R.id.btn_info).setOnClickListener {
+            val v = video ?: return@setOnClickListener
+            val info = listOfNotNull(
+                v.uploader.ifBlank { null },
+                v.views.takeIf { it >= 0 }?.let { Fmt.views(it, v.live) },
+                v.date,
+                v.likes.takeIf { it >= 0 }?.let { Fmt.count(it) + " likes" },
+            ).joinToString(" • ")
+            AlertDialog.Builder(this).setTitle(v.title)
+                .setMessage(if (info.isEmpty()) v.description else "$info\n\n${v.description}")
+                .setPositiveButton("Close", null).show()
+        }
+        findViewById<View>(R.id.btn_start_over).setOnClickListener {
+            player?.seekTo(0)
+            player?.play()
+            closeRecs()
+        }
+    }
+
+    private fun updateRecActions() {
+        val v = video
+        laterBtn.text = if (v != null && Store.isLater(v.url)) "Saved ✓" else "Watch later"
+        val ch = v?.uploaderUrl
+        subscribeBtn.visibility = if (ch == null || Store.kids) View.GONE else View.VISIBLE
+        subscribeBtn.text = if (ch != null && Store.isSubscribed(ch)) "Subscribed ✓" else "Subscribe"
+    }
+
+    private fun updateRecs() {
+        if (!::recsAdapter.isInitialized) return
+        recsAdapter.submit(related.take(30))
+        val empty = related.isEmpty()
+        findViewById<TextView>(R.id.recs_empty).apply {
+            visibility = if (empty) View.VISIBLE else View.GONE
+            text = if (video == null || video?.live == false) "Finding videos like this one…" else "No recommendations for live videos."
+        }
+        recsList.visibility = if (empty) View.GONE else View.VISIBLE
+    }
+
+    /** Down: videos like this one, over the picture; playback carries on underneath. */
+    private fun showRecs() {
+        if (commentsPanel.visibility == View.VISIBLE) closeComments()
+        playerView.hideController()
+        preview.hide()
+        updateRecs()
+        updateRecActions()
+        recsPanel.visibility = View.VISIBLE
+        recsList.scrollToPosition(0)
+        recsList.post {
+            val first = recsList.getChildAt(0)
+            if (first != null && recsList.visibility == View.VISIBLE) first.requestFocus() else laterBtn.requestFocus()
+        }
+    }
+
+    private fun closeRecs(showControls: Boolean = true) {
+        recsPanel.visibility = View.GONE
+        playerView.requestFocus()
+        if (showControls) playerView.showController()
+    }
+
+    /** Keys while the recommendations are open. */
+    private fun recsKey(event: KeyEvent, p: ExoPlayer): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_BACK -> { if (event.action == KeyEvent.ACTION_UP) closeRecs(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (down) { if (p.playWhenReady) p.pause() else p.play() }; return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) p.play(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) p.pause(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                // Up from the buttons row (or with nothing focused there) closes the panel.
+                val f = currentFocus
+                if (f == null || !isInside(f, recsPanel) || isInside(f, findViewById(R.id.recs_actions))) {
+                    if (down && event.repeatCount == 0) closeRecs()
+                    return true
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (isInside(currentFocus, recsList)) return true
+        }
+        if (!isInside(currentFocus, recsPanel) && down) {
+            // Focus slipped out of the panel: bring it back instead of acting on the video.
+            (recsList.getChildAt(0) ?: laterBtn).requestFocus()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     // ---------------------------------------------------------------- chapters
 
     private fun chapters(): List<Chapter> = video?.chapters.orEmpty()
@@ -719,7 +860,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private val dimRunnable = Runnable {
-        if (Store.audioOnly && player?.isPlaying == true && upNext.visibility != View.VISIBLE) {
+        if (Store.audioOnly && player?.isPlaying == true && upNext.visibility != View.VISIBLE &&
+            recsPanel.visibility != View.VISIBLE
+        ) {
             playerView.hideController()
             dim.visibility = View.VISIBLE
         }
@@ -818,6 +961,7 @@ class PlayerActivity : ComponentActivity() {
         if (upNext.visibility == View.VISIBLE || errorBox.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
         if (p == null) return super.dispatchKeyEvent(event)
 
+        if (recsPanel.visibility == View.VISIBLE) return recsKey(event, p)
         val down = event.action == KeyEvent.ACTION_DOWN
         // Comments panel: Back closes it; with focus in it, up/down read and left/right still skip.
         if (commentsPanel.visibility == View.VISIBLE) {
@@ -884,8 +1028,9 @@ class PlayerActivity : ComponentActivity() {
                 }
                 return true
             }
+            // Down: recommendations over the video (it keeps playing).
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (down) playerView.showController()
+                if (down && event.repeatCount == 0 && video != null) showRecs()
                 return true
             }
         }

@@ -52,15 +52,13 @@ class MainActivity : ComponentActivity() {
     private var section = Section.HOME
     private var homeLoaded = false
     private var focusedOnce = false
-    /** Priority of the source the featured banner came from: lower is more personal. */
-    private var featuredRank = Int.MAX_VALUE
     private var job: Job? = null
     private var navExpanded = true
     private var navAnim: ValueAnimator? = null
     private var tvChannelPublished = false
 
     private val rowOrder = listOf(
-        ROW_FEATURED, ROW_CONTINUE, ROW_FOR_YOU, ROW_LATER, ROW_SUBS, ROW_CHANNELS,
+        ROW_CONTINUE, ROW_FOR_YOU, ROW_LATER, ROW_SUBS, ROW_CHANNELS,
     ) + Repo.HOME_KIOSKS.map { it.second }
 
     /** Profile and settings the home screen was built with; rebuilt if they change. */
@@ -124,7 +122,6 @@ class MainActivity : ComponentActivity() {
             // A setting that changes what's shown (hide Shorts, history cleared, …): rebuild home.
             homeLoaded = false
             rowAdapter.submit(emptyList())
-            rowAdapter.remove(ROW_FEATURED)
             if (section == Section.HOME) { showHome(); return }
         }
         refreshSection()
@@ -206,14 +203,13 @@ class MainActivity : ComponentActivity() {
         if (items.isEmpty()) showMessage(empty) else message.visibility = View.GONE
     }
 
-    // ---- Home: featured + rows that fill in as each request completes ----
+    // ---- Home: rows that fill in as each request completes ----
     private fun showHome() {
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = rowAdapter
         if (homeLoaded) return
         homeLoaded = true
         homeSig = homeSignature()
-        featuredRank = Int.MAX_VALUE
         refreshLocalRows()
 
         val subs = Store.subscriptions()
@@ -221,7 +217,6 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val feed = runCatching { Repo.subscriptionFeed(subs) }.getOrNull().orEmpty()
                 if (feed.isNotEmpty()) {
-                    feature(feed.first(), "New from ${feed.first().channelName ?: "your subscriptions"}", RANK_NEW)
                     addRow(Row(ROW_SUBS, feed.take(30)))
                     publishTvChannel(feed)
                 }
@@ -230,7 +225,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val fromChannels = runCatching { Repo.fromChannelsYouWatch() }.getOrNull().orEmpty()
             if (fromChannels.isNotEmpty()) {
-                feature(fromChannels.first(), "New from ${fromChannels.first().channelName ?: "a channel you watch"}", RANK_NEW)
                 addRow(Row(ROW_CHANNELS, fromChannels))
             }
         }
@@ -239,7 +233,6 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
                 if (recs.isNotEmpty()) {
-                    feature(recs.first(), recs.first().note, RANK_FOR_YOU)
                     addRow(Row(ROW_FOR_YOU, recs))
                     publishTvChannel(recs, preferred = true)
                 }
@@ -258,7 +251,6 @@ class MainActivity : ComponentActivity() {
                 val cards = runCatching { Repo.kiosk(id) }.getOrNull().orEmpty()
                 if (cards.isNotEmpty()) {
                     // No watch history yet? Feature something trending instead.
-                    feature(cards.first(), "Trending now", RANK_TRENDING)
                     addRow(Row(title, cards))
                     publishTvChannel(cards)
                 }
@@ -273,13 +265,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Show [c] in the banner unless a more personal pick is already there. */
-    private fun feature(c: Card, note: String, rank: Int) {
-        if (rank > featuredRank) return
-        featuredRank = rank
-        addRow(Row(ROW_FEATURED, listOf(c.copy(note = note)), hero = true))
-    }
-
     private fun addRow(r: Row) {
         // Rows arrive in any order. If we're at the top and a row lands above what's on screen,
         // stay at the top instead of letting it slide in above the visible area.
@@ -292,16 +277,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Rows built from local data (instant): featured, continue watching, for you, watch later. */
+    /** Rows built from local data (instant): continue watching, for you, watch later. */
     private fun refreshLocalRows() {
         val forYou = Repo.forYou()
         if (forYou.isNotEmpty()) {
-            feature(forYou.first(), forYou.first().note, RANK_FOR_YOU)
-            if (forYou.size > 1) addRow(Row(ROW_FOR_YOU, forYou.drop(1).take(30)))
+            addRow(Row(ROW_FOR_YOU, forYou.take(30)))
             publishTvChannel(forYou, preferred = true)
         }
         val cont = Store.history().filter { it.positionMs > 15_000 }.take(20)
-        cont.firstOrNull()?.let { feature(it, "Continue watching", RANK_CONTINUE) }
         if (cont.isNotEmpty()) addRow(Row(ROW_CONTINUE, cont)) else rowAdapter.remove(ROW_CONTINUE)
         val later = Store.watchLater().take(30)
         if (later.isNotEmpty()) addRow(Row(ROW_LATER, later)) else rowAdapter.remove(ROW_LATER)
@@ -353,15 +336,10 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val ROW_FEATURED = "Featured"
         private const val ROW_CONTINUE = "Continue watching"
         private const val ROW_FOR_YOU = "Recommended for you"
         private const val ROW_LATER = "Watch later"
         private const val ROW_SUBS = "From your subscriptions"
         private const val ROW_CHANNELS = "From channels you watch"
-        private const val RANK_NEW = 0
-        private const val RANK_FOR_YOU = 1
-        private const val RANK_CONTINUE = 2
-        private const val RANK_TRENDING = 9
     }
 }
