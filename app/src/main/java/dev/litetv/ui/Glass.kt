@@ -228,7 +228,7 @@ half4 main(float2 coord) {
     half b = content.eval(coord - (bend - split) * g).b;
     half4 c = half4(r, cg.g, b, cg.a);
     // Specular: a thin bright band right at the rim, strongest where it faces the light (top left).
-    float rimBand = smoothstep(refractionHeight * 0.28, 0.0, -sd);
+    float rimBand = 1.0 - smoothstep(0.0, refractionHeight * 0.28, -sd);
     float facing = max(dot(g, normalize(float2(-0.7, -1.0))), 0.0) + 0.35 * max(dot(g, normalize(float2(0.7, 1.0))), 0.0);
     c.rgb += half3(rimBand * facing * 0.45);
     return c;
