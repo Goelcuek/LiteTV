@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -61,6 +62,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Device.setUpBrowse(this)
         setContentView(R.layout.activity_settings)
         categories = findViewById(R.id.categories)
         rowsBox = findViewById(R.id.rows)
@@ -77,7 +79,7 @@ class SettingsActivity : ComponentActivity() {
             t.setCompoundDrawablesRelativeWithIntrinsicBounds(s.icon, 0, 0, 0)
             // Moving onto a category shows its settings straight away.
             t.setOnFocusChangeListener { _, has -> if (has && current != i) show(i) }
-            t.setOnClickListener { focusFirstRow() }
+            t.setOnClickListener { if (narrow) openOnPhone(i) else focusFirstRow() }
             t.setOnKeyListener { _, code, e ->
                 if (e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_RIGHT) { focusFirstRow(); true } else false
             }
@@ -86,6 +88,33 @@ class SettingsActivity : ComponentActivity() {
         updateProfile()
         show(0)
         categories.getChildAt(0).requestFocus()
+        if (narrow) {
+            // Phone held upright: the category list fills the screen; a tap opens one.
+            val d = resources.displayMetrics.density
+            findViewById<View>(R.id.cat_panel).layoutParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+            scroll.setPadding((16 * d).toInt(), (24 * d).toInt(), (16 * d).toInt(), (32 * d).toInt())
+            scroll.visibility = View.GONE
+        }
+    }
+
+    private val narrow by lazy { Device.isNarrow(this) }
+
+    private fun openOnPhone(i: Int) {
+        show(i)
+        findViewById<View>(R.id.cat_panel).visibility = View.GONE
+        scroll.visibility = View.VISIBLE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Phone: Back from a category returns to the list.
+        if (narrow && scroll.visibility == View.VISIBLE) {
+            scroll.visibility = View.GONE
+            findViewById<View>(R.id.cat_panel).visibility = View.VISIBLE
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     override fun onResume() {

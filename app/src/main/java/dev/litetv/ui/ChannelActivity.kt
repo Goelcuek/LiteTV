@@ -42,6 +42,7 @@ class ChannelActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Device.setUpBrowse(this)
         setContentView(R.layout.activity_channel)
         list = findViewById(R.id.list)
         loading = findViewById(R.id.loading)
@@ -61,7 +62,7 @@ class ChannelActivity : ComponentActivity() {
             updateSubscribeButton()
         }
 
-        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 40))
         list.itemAnimator = null
         list.adapter = adapter
         list.onNearEnd { loadMore() }

@@ -134,7 +134,9 @@ class PlayerActivity : ComponentActivity() {
             topBar.visibility = v
             // The recommendations panel sits where the controls would: keep them out of its way.
             if (v == View.VISIBLE && ::recsPanel.isInitialized && recsPanel.visibility == View.VISIBLE) {
-                playerView.post { playerView.hideController() }
+                // A tap on the video (touch screens) closes the panel; anything else keeps it.
+                if (SystemClock.uptimeMillis() - lastTouchAt < 500) playerView.post { closeRecs() }
+                else playerView.post { playerView.hideController() }
             }
             handler.removeCallbacks(chapterTick)
             if (v == View.VISIBLE) chapterTick.run()
@@ -667,7 +669,7 @@ class PlayerActivity : ComponentActivity() {
                 playUrl(c.url, c.title)
             },
             onLongClick = { c -> dev.litetv.ui.Nav.menu(this, c) },
-            fixedWidthPx = (220 * resources.displayMetrics.density).toInt(),
+            fixedWidthPx = ((if (dev.litetv.ui.Device.isTv(this)) 220 else 160) * resources.displayMetrics.density).toInt(),
         )
         recsList.layoutManager = dev.litetv.ui.RowLayoutManager(this)
         recsList.adapter = recsAdapter
@@ -703,6 +705,12 @@ class PlayerActivity : ComponentActivity() {
             AlertDialog.Builder(this).setTitle(v.title)
                 .setMessage(if (info.isEmpty()) v.description else "$info\n\n${v.description}")
                 .setPositiveButton("Close", null).show()
+        }
+        findViewById<View>(R.id.btn_recs_close).setOnClickListener { closeRecs() }
+        // Touch screens have no Down key: a button in the top bar opens the panel.
+        findViewById<View>(R.id.btn_recs).apply {
+            visibility = if (dev.litetv.ui.Device.isTv(this@PlayerActivity)) View.GONE else View.VISIBLE
+            setOnClickListener { showRecs() }
         }
         findViewById<View>(R.id.btn_start_over).setOnClickListener {
             player?.seekTo(0)
@@ -927,7 +935,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Focuses the first visible button in the top bar (Channel, CC, Audio, Speed, Quality). */
     private fun focusTopBar() {
-        val bar = topBar as? android.view.ViewGroup ?: return
+        val bar = findViewById<android.view.ViewGroup>(R.id.top_buttons) ?: return
         for (i in 0 until bar.childCount) {
             val c = bar.getChildAt(i)
             if (c.visibility == View.VISIBLE && c.isFocusable) { c.requestFocus(); return }
@@ -941,6 +949,25 @@ class PlayerActivity : ComponentActivity() {
             else -> p.play()
         }
         playerView.showController()
+    }
+
+    private var lastTouchAt = 0L
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        lastTouchAt = SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    /** Full screen on phones: hide the status and navigation bars (swipe from an edge to see them). */
+    private fun hideSystemBars() {
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

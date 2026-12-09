@@ -44,6 +44,7 @@ class DetailsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Device.setUpBrowse(this)
         setContentView(R.layout.activity_details)
         url = intent.getStringExtra(EXTRA_URL) ?: run { finish(); return }
 
@@ -60,6 +61,20 @@ class DetailsActivity : ComponentActivity() {
 
         title.text = intent.getStringExtra(EXTRA_TITLE) ?: ""
 
+        if (Device.isNarrow(this)) {
+            // Phone held upright: picture on top, text below.
+            val frame = thumb.parent as android.view.View
+            val row = frame.parent as android.widget.LinearLayout
+            row.orientation = android.widget.LinearLayout.VERTICAL
+            val w = resources.displayMetrics.widthPixels - 2 * resources.getDimensionPixelSize(R.dimen.page_pad)
+            frame.layoutParams = frame.layoutParams.apply { width = w; height = w * 9 / 16 }
+            (row.getChildAt(1).layoutParams as android.widget.LinearLayout.LayoutParams).apply {
+                weight = 0f
+                marginStart = 0
+                topMargin = (16 * resources.displayMetrics.density).toInt()
+                width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        }
         val relatedList = findViewById<RecyclerView>(R.id.related)
         val cardWidth = (200 * resources.displayMetrics.density).toInt()
         relatedList.layoutManager = RowLayoutManager(this)

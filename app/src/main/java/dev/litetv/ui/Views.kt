@@ -76,3 +76,29 @@ class GridKeepFocusLayoutManager(ctx: android.content.Context, span: Int) :
         return null
     }
 }
+
+/** TV vs phone: the same APK adapts its layout to the device it runs on. */
+object Device {
+    fun isTv(c: android.content.Context): Boolean {
+        val ui = c.getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        return ui?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            c.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
+
+    /** A phone (small touch screen, not a TV). */
+    fun isPhone(c: android.content.Context) = !isTv(c) && c.resources.configuration.smallestScreenWidthDp < 600
+
+    /** Narrow screen right now (phone held upright). */
+    fun isNarrow(c: android.content.Context) = !isTv(c) && c.resources.configuration.screenWidthDp < 600
+
+    /** Browsing screens: phones stay upright; TVs and tablets do whatever the screen does. */
+    fun setUpBrowse(a: android.app.Activity) {
+        if (isPhone(a)) a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+    }
+
+    /** Grid columns for the space available ([usedDp] = menu and padding beside the grid). */
+    fun gridSpan(c: android.content.Context, usedDp: Int = 80): Int {
+        if (isTv(c)) return 4
+        return ((c.resources.configuration.screenWidthDp - usedDp) / 190).coerceIn(1, 6)
+    }
+}

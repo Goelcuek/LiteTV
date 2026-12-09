@@ -78,6 +78,7 @@ class SearchActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Device.setUpBrowse(this)
         if (Store.kids) { finish(); return }
         setContentView(R.layout.activity_search)
         input = findViewById(R.id.query)
@@ -87,7 +88,7 @@ class SearchActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         message = findViewById(R.id.message)
 
-        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 40))
         list.itemAnimator = null
         list.adapter = adapter
         list.onNearEnd { loadMore() }

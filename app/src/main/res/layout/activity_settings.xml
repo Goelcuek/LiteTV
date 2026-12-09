@@ -7,6 +7,7 @@
 
     <!-- Categories -->
     <LinearLayout
+        android:id="@+id/cat_panel"
         android:layout_width="300dp"
         android:layout_height="match_parent"
         android:background="@drawable/nav_panel_bg"

@@ -1,11 +1,13 @@
 # LiteTV
 
-A fast, lightweight YouTube client for **Android TV / Google TV / Fire TV**.
+A fast, lightweight YouTube client for **Android TV / Google TV / Fire TV**, that also runs on
+**phones and tablets** (same APK: upright screens, touch menu, full-screen player).
 No Google account, no ads, no Play Services. The release APK is a few MB.
 
 ## Features
 - **Home:** rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
 - **Music** and **Kids** sections in the left menu: rows of trending music, genres, cartoons, nursery rhymes, learning videos and more (hidden on kids profiles, which stay limited to chosen channels)
+- **Phones:** browse upright with a one-column video list; tap the logo to show the menu's labels. Videos play full screen in landscape; tap the video for controls and use **Recommended** in the top bar for videos like the one playing
 - **Search** with live suggestions, recent searches, **voice search** and **filters** (type, upload date, length, sort)
 - Selecting a video plays it right away; long-press → **Details** for the page with description, stats with **dislike counts** (Return YouTube Dislike), **comments**, related videos
 - **Channels** with Videos / Shorts / Live / Playlists tabs; YouTube **playlists**, and **your own playlists** stored on the TV

@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Device.setUpBrowse(this)
         setContentView(R.layout.activity_main)
         list = findViewById(R.id.list)
         loading = findViewById(R.id.loading)
@@ -106,7 +107,9 @@ class MainActivity : ComponentActivity() {
             Section.PLAYLISTS to findViewById(R.id.nav_playlists),
             Section.HISTORY to findViewById(R.id.nav_history),
         )
-        navViews.forEach { (s, v) -> v.setOnClickListener { show(s); focusContent() } }
+        navViews.forEach { (s, v) -> v.setOnClickListener { show(s); focusContent(); if (v.isInTouchMode) setNavExpanded(false) } }
+        // Touch screens: tap the logo to show the menu's labels.
+        findViewById<View>(R.id.nav_logo).setOnClickListener { setNavExpanded(!navExpanded) }
         findViewById<View>(R.id.nav_search).setOnClickListener { startActivity(Intent(this, SearchActivity::class.java)) }
         findViewById<View>(R.id.nav_settings).setOnClickListener {
             // Kids profiles need the PIN for settings.
@@ -128,6 +131,11 @@ class MainActivity : ComponentActivity() {
 
         show(Section.HOME)
         navViews.getValue(Section.HOME).requestFocus()
+        // Touch screens start with the menu folded to icons (it never gets focus there).
+        if (nav.isInTouchMode) {
+            navExpanded = false
+            nav.layoutParams = nav.layoutParams.apply { width = (72 * resources.displayMetrics.density).toInt() }
+        }
 
         lifecycleScope.launch { Updater.checkInBackground(this@MainActivity) }
         // More than one person uses this TV: ask who's watching.
@@ -220,7 +228,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun showGrid(items: List<Card>, empty: String) {
-        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 112))
         list.adapter = gridAdapter
         gridAdapter.submit(items)
         if (items.isEmpty()) showMessage(empty) else message.visibility = View.GONE
@@ -351,7 +359,7 @@ class MainActivity : ComponentActivity() {
 
     // ---- Subscriptions feed ----
     private fun showSubs() {
-        list.layoutManager = GridKeepFocusLayoutManager(this, 4)
+        list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 112))
         gridAdapter.submit(emptyList())
         list.adapter = gridAdapter
         val subs = Store.subscriptions()

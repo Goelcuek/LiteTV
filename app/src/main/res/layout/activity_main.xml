@@ -51,6 +51,7 @@
         android:paddingTop="28dp">
 
         <TextView
+            android:id="@+id/nav_logo"
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginBottom="20dp"
