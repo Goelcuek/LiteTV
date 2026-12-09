@@ -119,11 +119,14 @@ object TvClient {
         }
         val sd = resp.optJSONObject("streamingData") ?: throw IOException("No streams in TV response")
 
+        var plain = 0; var ciphered = 0; var bare = 0; var decipherErr: Throwable? = null
         fun urlOf(f: JSONObject): String? {
             var url = f.optString("url")
+            if (url.isNotEmpty()) plain++
             if (url.isEmpty()) {
                 val cipher = f.optString("signatureCipher").ifEmpty { f.optString("cipher") }
-                if (cipher.isEmpty()) return null
+                if (cipher.isEmpty()) { bare++; return null }
+                ciphered++
                 val params = cipher.split("&").associate {
                     val kv = it.split("=", limit = 2)
                     kv[0] to URLDecoder.decode(kv.getOrElse(1) { "" }, "UTF-8")
@@ -132,7 +135,8 @@ object TvClient {
                 val s = params["s"] ?: return null
                 val sp = params["sp"] ?: "signature"
                 url = base + "&" + sp + "=" +
-                    (runCatching { YoutubeJavaScriptPlayerManager.deobfuscateSignature(videoId, s) }.getOrNull() ?: return null)
+                    (runCatching { YoutubeJavaScriptPlayerManager.deobfuscateSignature(videoId, s) }
+                        .onFailure { decipherErr = it }.getOrNull() ?: return null)
             }
             url = runCatching {
                 YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
@@ -208,7 +212,9 @@ object TvClient {
             audioOnly = audio.sortedByDescending { it.bitrate },
         ).also {
             if (it.muxed.isEmpty() && it.hlsUrl == null && (it.videoOnly.isEmpty() || it.audioOnly.isEmpty()))
-                throw IOException("TV client found no playable formats")
+                throw IOException("TV client found no playable formats (plain=$plain ciphered=$ciphered bare=$bare " +
+                    "keys=${(sd.optJSONArray("adaptiveFormats")?.optJSONObject(0)?.keys()?.asSequence()?.toList())} " +
+                    "sts=$sts sabr=${sd.optString("serverAbrStreamingUrl").isNotEmpty()} decipher=${decipherErr?.let { it.javaClass.simpleName + ": " + it.message }})")
         }
     }
 }
