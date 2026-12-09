@@ -55,8 +55,14 @@ jobs:
           ls -la out
 
       # Opens every screen in both themes on a phone and a TV layout; a crash stops the release.
+      # Retries ride out Maven Central rate limits when the test Android image is downloaded.
       - name: Screen smoke tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: |
+          for i in 1 2 3; do
+            ./gradlew --no-daemon testDebugUnitTest && exit 0
+            echo "Retrying in 60s"; sleep 60
+          done
+          exit 1
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
