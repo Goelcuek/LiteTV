@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Section { HOME, SUBS, LATER, PLAYLISTS, HISTORY }
+    private enum class Section { HOME, MUSIC, KIDS, SUBS, LATER, PLAYLISTS, HISTORY }
 
     private lateinit var list: RecyclerView
     private lateinit var loading: ProgressBar
@@ -47,6 +47,23 @@ class MainActivity : ComponentActivity() {
         onLongClick = { Nav.menu(this, it) { refreshLocalRows() } },
         onPlay = { Nav.play(this, it) },
     )
+    /** A section made of rows loaded from YouTube (Music, Kids); loaded once per launch. */
+    private inner class Topic(val rows: List<Pair<String, String>>, val empty: String) {
+        val adapter = RowAdapter(
+            onClick = { Nav.open(this@MainActivity, it) },
+            onLongClick = { Nav.menu(this@MainActivity, it) },
+            onPlay = { Nav.play(this@MainActivity, it) },
+        )
+        var loaded = false
+    }
+
+    private val topics by lazy {
+        mapOf(
+            Section.MUSIC to Topic(Repo.MUSIC_ROWS, "Couldn't load music. Check the connection."),
+            Section.KIDS to Topic(Repo.KIDS_ROWS, "Couldn't load kids videos. Check the connection."),
+        )
+    }
+
     private val gridAdapter = CardAdapter({ Nav.open(this, it) }, { Nav.menu(this, it) { refreshSection() } })
 
     private var section = Section.HOME
@@ -82,6 +99,8 @@ class MainActivity : ComponentActivity() {
 
         navViews = mapOf(
             Section.HOME to findViewById(R.id.nav_home),
+            Section.MUSIC to findViewById(R.id.nav_music),
+            Section.KIDS to findViewById(R.id.nav_kids),
             Section.SUBS to findViewById(R.id.nav_subs),
             Section.LATER to findViewById(R.id.nav_later),
             Section.PLAYLISTS to findViewById(R.id.nav_playlists),
@@ -96,6 +115,9 @@ class MainActivity : ComponentActivity() {
         }
         val kids = Store.kids
         findViewById<View>(R.id.nav_search).visibility = if (kids) View.GONE else View.VISIBLE
+        // Kids profiles stay limited to the channels a grown-up chose.
+        findViewById<View>(R.id.nav_music).visibility = if (kids) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.nav_kids).visibility = if (kids) View.GONE else View.VISIBLE
 
         // The side menu expands while it has focus and collapses to icons when you leave it.
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
@@ -132,7 +154,7 @@ class MainActivity : ComponentActivity() {
         Section.HISTORY -> showGrid(Store.history(), "Nothing watched yet.")
         Section.LATER -> showGrid(Store.watchLater(), "Nothing saved yet.\nLong-press a video and choose \"Save to Watch later\".")
         Section.PLAYLISTS -> showPlaylists()
-        Section.SUBS -> Unit
+        Section.SUBS, Section.MUSIC, Section.KIDS -> Unit
     }
 
     // ---------------------------------------------------------------- side menu
@@ -185,6 +207,7 @@ class MainActivity : ComponentActivity() {
         when (s) {
             Section.HOME -> showHome()
             Section.SUBS -> showSubs()
+            Section.MUSIC, Section.KIDS -> showTopic(s, topics.getValue(s))
             Section.LATER -> showGrid(Store.watchLater(), "Nothing saved yet.\nLong-press a video and choose \"Save to Watch later\".")
             Section.PLAYLISTS -> showPlaylists()
             Section.HISTORY -> showGrid(Store.history(), "Nothing watched yet.")
@@ -274,6 +297,33 @@ class MainActivity : ComponentActivity() {
         if (!focusedOnce && section == Section.HOME) {
             focusedOnce = true
             focusContent()
+        }
+    }
+
+    private fun showTopic(s: Section, t: Topic) {
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = t.adapter
+        if (t.loaded) return
+        t.loaded = true
+        val order = t.rows.map { it.first }
+        var pending = t.rows.size
+        loading.visibility = View.VISIBLE
+        for ((title, source) in t.rows) {
+            lifecycleScope.launch {
+                val cards = runCatching { Repo.topicRow(source) }.getOrNull().orEmpty()
+                if (cards.isNotEmpty()) {
+                    val atTop = section == s && !list.canScrollVertically(-1)
+                    t.adapter.upsert(Row(title, cards.take(30)), order)
+                    if (atTop) list.scrollToPosition(0)
+                }
+                if (--pending == 0) {
+                    if (t.adapter.itemCount == 0) t.loaded = false
+                    if (section == s) {
+                        loading.visibility = View.GONE
+                        if (t.adapter.itemCount == 0) showMessage(t.empty)
+                    }
+                }
+            }
         }
     }
 

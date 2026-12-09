@@ -42,6 +42,35 @@ object Repo {
         "trending_podcasts_episodes" to "Podcasts",
     )
 
+    /** Music section rows: (title, kiosk id or search query). Kiosk ids start with "kiosk:". */
+    val MUSIC_ROWS = listOf(
+        "Trending music" to "kiosk:trending_music",
+        "Pop hits" to "pop hits official music video",
+        "Hip-hop & rap" to "hip hop rap official music video",
+        "Rock" to "rock songs official music video",
+        "Dance & electronic" to "dance electronic music official video",
+        "Chill & lo-fi" to "lofi chill music mix",
+        "Live performances" to "live music performance concert",
+        "Workout music" to "workout music mix",
+    )
+
+    /** Kids section rows. */
+    val KIDS_ROWS = listOf(
+        "Cartoons" to "cartoons for kids full episodes",
+        "Nursery rhymes" to "nursery rhymes for children",
+        "Kids songs" to "songs for kids sing along",
+        "Learning" to "educational videos for kids learning",
+        "Science & nature" to "science for kids nature animals",
+        "Bedtime stories" to "bedtime stories for kids",
+        "Drawing & crafts" to "drawing for kids easy crafts",
+    )
+
+    /** One row of a topic section: a kiosk ("kiosk:id") or a video search. */
+    suspend fun topicRow(source: String): List<Card> =
+        if (source.startsWith("kiosk:")) kiosk(source.removePrefix("kiosk:"))
+        else SearchFeed(source, YoutubeSearchQueryHandlerFactory.VIDEOS).load()
+            .filter { it.type == Card.VIDEO && !it.live }
+
     /**
      * Applies the user's filters: hide Shorts, never-recommend channels, watched videos and
      * (kids profiles) anything outside the subscribed channels.

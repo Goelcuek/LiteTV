@@ -66,6 +66,8 @@
 
         <TextView android:id="@+id/nav_search" style="@style/NavItem" android:drawableStart="@drawable/ic_search" android:text="Search" />
         <TextView android:id="@+id/nav_home" style="@style/NavItem" android:drawableStart="@drawable/ic_home" android:text="Home" />
+        <TextView android:id="@+id/nav_music" style="@style/NavItem" android:drawableStart="@drawable/ic_music" android:text="Music" />
+        <TextView android:id="@+id/nav_kids" style="@style/NavItem" android:drawableStart="@drawable/ic_kids" android:text="Kids" />
         <TextView android:id="@+id/nav_subs" style="@style/NavItem" android:drawableStart="@drawable/ic_subs" android:text="Subscriptions" />
         <TextView android:id="@+id/nav_later" style="@style/NavItem" android:drawableStart="@drawable/ic_later" android:text="Watch later" />
         <TextView android:id="@+id/nav_playlists" style="@style/NavItem" android:drawableStart="@drawable/ic_playlist" android:text="Playlists" />
