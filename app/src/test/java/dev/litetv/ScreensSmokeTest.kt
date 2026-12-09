@@ -59,5 +59,5 @@ abstract class ScreensSmokeBase {
 @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
 class PhoneScreensTest : ScreensSmokeBase()
 
-@Config(qualifiers = "television-w960dp-h540dp-land-xhdpi")
+@Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TvScreensTest : ScreensSmokeBase()

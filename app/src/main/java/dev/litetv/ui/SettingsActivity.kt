@@ -47,6 +47,8 @@ class SettingsActivity : ComponentActivity() {
 
     private lateinit var categories: LinearLayout
     private lateinit var rowsBox: LinearLayout
+    /** The row views in order (rowsBox also holds divider lines between them). */
+    private val rowViews = ArrayList<View>()
     private lateinit var scroll: ScrollView
     private lateinit var sectionTitle: TextView
     private lateinit var sectionDesc: TextView
@@ -199,6 +201,7 @@ class SettingsActivity : ComponentActivity() {
         sectionDesc.text = s.desc
         rows = s.rows()
         rowsBox.removeAllViews()
+        rowViews.clear()
         val inf = LayoutInflater.from(this)
         rows.forEachIndexed { idx, r ->
             val v = inf.inflate(R.layout.item_setting, rowsBox, false)
@@ -227,21 +230,22 @@ class SettingsActivity : ComponentActivity() {
                 })
             }
             rowsBox.addView(v)
+            rowViews += v
         }
         scroll.scrollTo(0, 0)
     }
 
     /** Re-reads every value of the current section (after a change), keeping focus. */
     private fun refresh() {
-        val focused = (0 until rowsBox.childCount).firstOrNull { rowsBox.getChildAt(it).hasFocus() }
+        val focused = rowViews.indices.firstOrNull { rowViews[it].hasFocus() }
         val newRows = sections[current].rows()
         if (newRows.size != rows.size) {
             show(current)
-            focused?.let { rowsBox.getChildAt(it.coerceAtMost(rowsBox.childCount - 1))?.requestFocus() }
+            focused?.let { rowViews.getOrNull(it.coerceAtMost(rowViews.size - 1))?.requestFocus() }
             return
         }
         rows = newRows
-        rows.forEachIndexed { i, r -> bind(rowsBox.getChildAt(i), r) }
+        rows.forEachIndexed { i, r -> rowViews.getOrNull(i)?.let { bind(it, r) } }
     }
 
     private fun bind(v: View, r: Row) {
@@ -293,7 +297,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun focusFirstRow() {
-        rowsBox.getChildAt(0)?.requestFocus()
+        rowViews.firstOrNull()?.requestFocus()
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
