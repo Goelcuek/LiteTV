@@ -94,7 +94,18 @@ object Device {
     /** Browsing screens: phones stay upright; TVs and tablets do whatever the screen does. */
     fun setUpBrowse(a: android.app.Activity) {
         if (isPhone(a)) a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-        if (!isTv(a)) keepClearOfSystemBars(a)
+        if (!isTv(a)) {
+            // Phones and tablets keep the status bar (clock, battery) while browsing.
+            @Suppress("DEPRECATION")
+            a.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            @Suppress("DEPRECATION")
+            a.window.statusBarColor = 0xFF0F0F0F.toInt()
+            androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).apply {
+                show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                isAppearanceLightStatusBars = false
+            }
+            keepClearOfSystemBars(a)
+        }
     }
 
     /**

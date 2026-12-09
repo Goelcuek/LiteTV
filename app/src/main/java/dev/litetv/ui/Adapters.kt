@@ -95,6 +95,8 @@ class CardAdapter(
             title.text = c.title
             subtitle.text = c.note.ifEmpty { c.subtitle }
             avatar?.let { a ->
+                // Phone cards: channel · views · age, like other phone video apps.
+                if (c.subtitle.isNotEmpty()) subtitle.text = c.subtitle
                 // Letter avatar in a colour that stays the same for each channel.
                 val name = (c.channelName ?: c.title).trim()
                 a.text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
