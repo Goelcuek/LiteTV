@@ -73,7 +73,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="unspecified"
             android:theme="@style/Theme.LiteTV.Player">
             <!-- Open YouTube links shared/cast to the TV from other apps. -->
             <intent-filter>

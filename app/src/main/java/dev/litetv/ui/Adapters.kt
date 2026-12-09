@@ -43,10 +43,11 @@ class CardAdapter(
     override fun getItemCount() = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_card, parent, false)
+        // Phone lists use a phone-style card (full-width picture, avatar, ⋮ menu).
+        val phone = fixedWidthPx == 0 && Device.isNarrow(parent.context)
+        val v = LayoutInflater.from(parent.context)
+            .inflate(if (phone) R.layout.item_card_phone else R.layout.item_card, parent, false)
         if (fixedWidthPx > 0) v.layoutParams = v.layoutParams.apply { width = fixedWidthPx }
-        // Phone lists: short titles take one line (TV grids keep two so cards line up).
-        if (fixedWidthPx == 0 && Device.isNarrow(parent.context)) v.findViewById<TextView>(R.id.title).minLines = 1
         return VH(v)
     }
 
@@ -64,14 +65,19 @@ class CardAdapter(
         private val subtitle: TextView = v.findViewById(R.id.subtitle)
         private val badge: TextView = v.findViewById(R.id.badge)
         private val progress: View = v.findViewById(R.id.progress)
+        private val avatar: TextView? = v.findViewById(R.id.avatar)
 
         init {
+            v.findViewById<View?>(R.id.more)?.apply {
+                visibility = if (onLongClick != null) View.VISIBLE else View.GONE
+                setOnClickListener { card?.let { onLongClick?.invoke(it) } }
+            }
             v.setOnClickListener { card?.let(onClick) }
             v.setOnLongClickListener {
                 val c = card ?: return@setOnLongClickListener false
                 onLongClick?.invoke(c); onLongClick != null
             }
-            v.setOnFocusChangeListener { view, has ->
+            if (avatar == null) v.setOnFocusChangeListener { view, has ->
                 // Zoom the selected card and lift it above its neighbours.
                 val s = if (has) 1.1f else 1f
                 view.animate().scaleX(s).scaleY(s).setDuration(130).start()
@@ -88,6 +94,15 @@ class CardAdapter(
             boundUrl = c.url
             title.text = c.title
             subtitle.text = c.note.ifEmpty { c.subtitle }
+            avatar?.let { a ->
+                // Letter avatar in a colour that stays the same for each channel.
+                val name = (c.channelName ?: c.title).trim()
+                a.text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•"
+                val hue = ((name.hashCode() % 360) + 360) % 360
+                (a.background.mutate() as? android.graphics.drawable.GradientDrawable)
+                    ?.setColor(android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.45f, 0.55f)))
+                a.visibility = if (c.type == Card.CHANNEL) View.GONE else View.VISIBLE
+            }
             val isChannel = c.type == Card.CHANNEL
             thumb.scaleType = if (isChannel) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
             val id = if (Store.deArrow) c.videoId else null

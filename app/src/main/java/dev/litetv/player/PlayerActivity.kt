@@ -96,6 +96,9 @@ class PlayerActivity : ComponentActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    /** Phone layout (video on top, details and up next below when upright); null on TVs. */
+    private var phoneUi: PhonePlayerUi? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
@@ -131,7 +134,9 @@ class PlayerActivity : ComponentActivity() {
         playerView.setShowPreviousButton(false)
         playerView.setControllerShowTimeoutMs(4000)
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
-            topBar.visibility = v
+            // Upright on a phone the title and buttons live under the video instead.
+            topBar.visibility = if (phoneUi?.portrait == true) View.GONE else v
+            phoneUi?.onControls(v)
             // The recommendations panel sits where the controls would: keep them out of its way.
             if (v == View.VISIBLE && ::recsPanel.isInitialized && recsPanel.visibility == View.VISIBLE) {
                 // A tap on the video (touch screens) closes the panel; anything else keeps it.
@@ -168,6 +173,21 @@ class PlayerActivity : ComponentActivity() {
         }
         findViewById<View>(R.id.btn_play_next).setOnClickListener { playNextNow() }
         setUpRecs()
+        if (dev.litetv.ui.Device.isPhone(this)) {
+            phoneUi = PhonePlayerUi(
+                this,
+                (findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0) as android.widget.FrameLayout,
+                findViewById(R.id.video_area),
+                commentsPanel,
+                object : PhonePlayerUi.Hooks {
+                    override fun play(c: Card) { saveProgress(); playUrl(c.url, c.title) }
+                    override fun showComments() = this@PlayerActivity.showComments()
+                    override fun showOptions() = this@PlayerActivity.showOptions()
+                    override fun toggleAudioOnly() = this@PlayerActivity.toggleAudioOnly()
+                    override fun currentPositionMs() = player?.currentPosition ?: 0L
+                },
+            )
+        }
         findViewById<View>(R.id.btn_cancel_next).setOnClickListener { cancelCountdown() }
 
         handleIntent(intent)
@@ -204,6 +224,7 @@ class PlayerActivity : ComponentActivity() {
         chapterText.visibility = View.GONE
         pendingSeekMs = Store.resumePosition(u)
         titleText.text = title ?: ""
+        phoneUi?.reset(title)
         hideUpNext()
         load()
     }
@@ -324,6 +345,10 @@ class PlayerActivity : ComponentActivity() {
                 val v = Repo.video(u, force)
                 video = v
                 titleText.text = v.title
+                phoneUi?.let { ui ->
+                    ui.showVideo(v)
+                    if (!v.live) launch { dev.litetv.net.Dislikes.get(v.id)?.let { if (video === v) ui.showDislikes(it.dislikes) } }
+                }
                 audioBtn.visibility = if (v.audioChoices.size > 1) View.VISIBLE else View.GONE
                 captionsBtn.visibility = if (v.subtitles.isNotEmpty()) View.VISIBLE else View.GONE
                 if (subtitle == null || v.subtitles.none { it.url == subtitle?.url }) subtitle = autoSubtitle(v)
@@ -728,6 +753,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun updateRecs() {
+        phoneUi?.setRelated(related)
         if (!::recsAdapter.isInitialized) return
         recsAdapter.submit(related.take(30))
         val empty = related.isEmpty()
@@ -868,7 +894,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private val dimRunnable = Runnable {
-        if (Store.audioOnly && player?.isPlaying == true && upNext.visibility != View.VISIBLE &&
+        if (phoneUi == null && Store.audioOnly && player?.isPlaying == true && upNext.visibility != View.VISIBLE &&
             recsPanel.visibility != View.VISIBLE
         ) {
             playerView.hideController()
@@ -970,7 +996,21 @@ class PlayerActivity : ComponentActivity() {
         c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        phoneUi?.applyOrientation()
+        hideSystemBars()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Phone held sideways: Back returns to the upright layout first.
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && phoneUi?.portrait == false &&
+            commentsPanel.visibility != View.VISIBLE && recsPanel.visibility != View.VISIBLE &&
+            upNext.visibility != View.VISIBLE
+        ) {
+            if (event.action == KeyEvent.ACTION_UP) phoneUi?.onBack()
+            return true
+        }
         val p = player
         // Audio-only dimmed screen: the first key just wakes it up.
         if (dim.visibility == View.VISIBLE) {
@@ -1062,7 +1102,7 @@ class PlayerActivity : ComponentActivity() {
             }
         }
         // First BACK hides the controls while playing; second BACK leaves the player.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && playerView.isControllerFullyVisible && p.isPlaying) {
+        if (phoneUi == null && event.keyCode == KeyEvent.KEYCODE_BACK && playerView.isControllerFullyVisible && p.isPlaying) {
             if (event.action == KeyEvent.ACTION_UP) playerView.hideController()
             return true
         }
