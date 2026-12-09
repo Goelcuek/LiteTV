@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Surfaces that change with the theme (classic / liquid glass) -->
+    <attr name="ltCardBg" format="reference" />
+    <attr name="ltPillBg" format="reference" />
+    <attr name="ltNavBg" format="reference" />
+    <attr name="ltNavPanelBg" format="reference" />
+    <attr name="ltSettingRowBg" format="reference" />
+    <attr name="ltChipBg" format="reference" />
+    <attr name="ltInputBg" format="reference" />
+    <attr name="ltPhoneChipBg" format="reference" />
+    <attr name="ltPhoneDescBg" format="reference" />
+    <attr name="ltBarBg" format="reference" />
+    <attr name="ltPageBg" format="reference" />
+    <attr name="ltPillText" format="reference|color" />
+    <attr name="ltSettingTitle" format="reference|color" />
+    <attr name="ltSettingDesc" format="reference|color" />
+    <attr name="ltSettingValue" format="reference|color" />
+</resources>

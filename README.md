@@ -8,6 +8,7 @@ No Google account, no ads, no Play Services. The release APK is a few MB.
 - **Home:** rows based on what you watched, continue watching, subscriptions, watch later and trending. The left menu collapses to icons when you move off it
 - **Music** and **Kids** sections in the left menu: rows of trending music, genres, cartoons, nursery rhymes, learning videos and more (hidden on kids profiles, which stay limited to chosen channels)
 - **Phones:** a phone layout of its own: top bar with search and settings, a vertical feed of full-width video cards (avatar, title, ⋮ menu, "See all" per section) and tabs along the bottom (Home, Music, Kids, Subscriptions, Library). The player works **upright** like a phone video app: video on top; title, channel with Subscribe, likes/dislikes, Save, Playlist, Share, Audio only, quality, expandable description, comments and up-next videos underneath. Turn the phone or tap fullscreen for landscape; Back returns to upright
+- **Appearance** settings: **Liquid glass** theme (frosted see-through panels with a bright rim over a soft colour glow; drawn with plain gradients, no blur, so it's as fast as the classic look), **video size** (more or fewer videos per row) and **player button size**
 - **Search** with live suggestions, recent searches, **voice search** and **filters** (type, upload date, length, sort)
 - Selecting a video plays it right away; long-press → **Details** for the page with description, stats with **dislike counts** (Return YouTube Dislike), **comments**, related videos
 - **Channels** with Videos / Shorts / Live / Playlists tabs; YouTube **playlists**, and **your own playlists** stored on the TV
@@ -18,7 +19,7 @@ No Google account, no ads, no Play Services. The release APK is a few MB.
 - **Phone page:** open `http://<tv-ip>:8090` on a phone on the same Wi-Fi while LiteTV is open to **play a link on the TV**, **import subscriptions** (Google Takeout / NewPipe), and **back up / restore** everything
 - **Made-for-kids videos** (YouTube blocks these for third-party clients) play through an experimental fallback at 360p
 - Option to **hide Shorts**; **in-app updates** from GitHub Releases; Android TV **home-screen channel** and **Play Next** row
-- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: **left/right** skip (10 s by default, set in Settings), **OK** plays/pauses, **Up** opens chapters (or the top buttons), **Down** shows recommendations over the video (plus Watch later, Add to playlist, Subscribe, Description) while it keeps playing, channel up/down jump chapters, **Menu / Info** opens player options
+- D-pad-first UI. Long-press a video (or press Menu) for more options. While playing: **left/right** skip (10 s by default, set in Settings), **OK** plays/pauses, **Up** opens the buttons along the top (Chapters, Channel, CC, Speed, Quality…; Back leaves them), **Down** shows recommendations over the video (plus Watch later, Add to playlist, Subscribe, Description) while it keeps playing, channel up/down jump chapters, **Menu / Info** opens player options
 
 ## Why it's light
 | Choice | Effect |

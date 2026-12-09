@@ -71,7 +71,7 @@ class PhonePlayerUi(
         list.clipToPadding = false
         list.setPadding(0, 0, 0, (24 * d).toInt())
         list.adapter = ConcatAdapter(HeaderAdapter(), cards)
-        area.setBackgroundColor(0xFF0F0F0F.toInt())
+        area.background = dev.litetv.ui.Device.themed(a, R.attr.ltPageBg)
         area.addView(list, FrameLayout.LayoutParams(-1, -1))
         root.addView(area, root.childCount - 1) // below the audio-only dim layer
 
@@ -95,10 +95,13 @@ class PhonePlayerUi(
             insets
         }
         bindActions()
+        dev.litetv.ui.Device.scaleButtons(
+            dev.litetv.ui.Device.playerScale(), v<View>(R.id.pi_likes).parent as View, v(R.id.pi_subscribe),
+        )
         applyOrientation()
     }
 
-    private fun size() = (44 * d).toInt()
+    private fun size() = (44 * d * dev.litetv.ui.Device.playerScale()).toInt()
 
     private fun icon(res: Int) = ImageView(a).apply {
         setImageResource(res)

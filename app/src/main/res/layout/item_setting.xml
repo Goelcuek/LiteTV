@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
-    android:background="@drawable/setting_row_bg"
+    android:background="?attr/ltSettingRowBg"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
@@ -26,7 +26,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:duplicateParentState="true"
-            android:textColor="@color/setting_title"
+            android:textColor="?attr/ltSettingTitle"
             android:textSize="18sp" />
 
         <TextView
@@ -35,7 +35,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:duplicateParentState="true"
-            android:textColor="@color/setting_desc"
+            android:textColor="?attr/ltSettingDesc"
             android:textSize="14sp" />
     </LinearLayout>
 
@@ -46,7 +46,7 @@
         android:layout_marginStart="20dp"
         android:duplicateParentState="true"
         android:singleLine="true"
-        android:textColor="@color/setting_value"
+        android:textColor="?attr/ltSettingValue"
         android:textSize="17sp"
         android:textStyle="bold"
         android:visibility="gone" />

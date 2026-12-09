@@ -86,18 +86,26 @@ class SettingsActivity : ComponentActivity() {
             categories.addView(t)
         }
         updateProfile()
-        show(0)
-        categories.getChildAt(0).requestFocus()
+        // After a theme change the screen is rebuilt: come back to the same section.
+        val start = (savedInstanceState?.getInt("section") ?: 0).coerceIn(0, sections.size - 1)
+        show(start)
+        categories.getChildAt(start).requestFocus()
         if (narrow) {
             // Phone held upright: the category list fills the screen; a tap opens one.
             val d = resources.displayMetrics.density
             findViewById<View>(R.id.cat_panel).layoutParams.width = ViewGroup.LayoutParams.MATCH_PARENT
             scroll.setPadding((16 * d).toInt(), (24 * d).toInt(), (16 * d).toInt(), (32 * d).toInt())
             scroll.visibility = View.GONE
+            if (savedInstanceState != null) openOnPhone(start)
         }
     }
 
     private val narrow by lazy { Device.isNarrow(this) }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("section", current)
+    }
 
     private fun openOnPhone(i: Int) {
         show(i)
@@ -251,6 +259,20 @@ class SettingsActivity : ComponentActivity() {
                         { Store.sponsorBlock }) { Store.sponsorBlock = it },
                     Toggle("Audio only", "Plays just the sound. Uses much less data; good for music and podcasts.",
                         { Store.audioOnly }) { Store.audioOnly = it },
+                )
+            },
+            Section("Appearance", "How LiteTV looks: theme and sizes.", R.drawable.ic_cat_look) {
+                val sizes = listOf("Small", "Medium", "Large")
+                listOf(
+                    Choice("Theme", "Liquid glass: frosted, see-through panels over a soft colour glow. Classic: plain dark.",
+                        listOf("Classic", "Liquid glass"), { Store.theme }) {
+                        Store.theme = it
+                        recreate() // show the new look right away
+                    },
+                    Choice("Video size", "Small fits more videos on the screen; large shows bigger pictures.",
+                        sizes, { Store.cardSize }) { Store.cardSize = it },
+                    Choice("Player buttons", "Size of the buttons shown over a playing video.",
+                        sizes, { Store.playerButtons }) { Store.playerButtons = it },
                 )
             },
             Section("Home & recommendations", "What you see on the home screen and in lists.", R.drawable.ic_home) {

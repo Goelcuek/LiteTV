@@ -81,6 +81,7 @@
             android:paddingBottom="6dp">
 
         <TextView android:id="@+id/btn_recs" style="@style/Pill" android:layout_marginStart="10dp" android:text="Recommended" android:visibility="gone" />
+        <TextView android:id="@+id/btn_chapters" style="@style/Pill" android:layout_marginStart="10dp" android:text="Chapters" android:visibility="gone" />
         <TextView android:id="@+id/btn_channel" style="@style/Pill" android:layout_marginStart="10dp" android:text="Channel" />
         <TextView android:id="@+id/btn_captions" style="@style/Pill" android:layout_marginStart="10dp" android:text="CC" android:visibility="gone" />
         <TextView android:id="@+id/btn_audio" style="@style/Pill" android:layout_marginStart="10dp" android:text="Audio" android:visibility="gone" />
@@ -282,7 +283,7 @@
         android:id="@+id/comments_panel"
         android:layout_width="400dp"
         android:layout_height="match_parent"
-        android:background="#141414"
+        android:background="?attr/ltNavPanelBg"
         android:orientation="vertical"
         android:paddingTop="24dp"
         android:visibility="gone">

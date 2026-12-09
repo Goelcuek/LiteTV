@@ -123,7 +123,7 @@
         android:layout_marginStart="12dp"
         android:layout_marginTop="14dp"
         android:layout_marginEnd="12dp"
-        android:background="@drawable/phone_desc_bg"
+        android:background="?attr/ltPhoneDescBg"
         android:ellipsize="end"
         android:maxLines="3"
         android:padding="12dp"
@@ -137,7 +137,7 @@
         android:layout_marginStart="12dp"
         android:layout_marginTop="10dp"
         android:layout_marginEnd="12dp"
-        android:background="@drawable/phone_desc_bg"
+        android:background="?attr/ltPhoneDescBg"
         android:orientation="vertical"
         android:padding="12dp">
 

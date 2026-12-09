@@ -100,6 +100,7 @@ class PlayerActivity : ComponentActivity() {
     private var phoneUi: PhonePlayerUi? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        dev.litetv.ui.Device.applyTheme(this, player = true)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
         playerView = findViewById(R.id.player)
@@ -148,6 +149,7 @@ class PlayerActivity : ComponentActivity() {
         })
 
         findViewById<View>(R.id.btn_quality).setOnClickListener { showQualityDialog() }
+        findViewById<View>(R.id.btn_chapters).setOnClickListener { showChaptersDialog() }
         findViewById<View>(R.id.btn_speed).setOnClickListener { showSpeedDialog() }
         findViewById<View>(R.id.btn_comments).apply {
             visibility = if (Store.kids) View.GONE else View.VISIBLE
@@ -173,6 +175,12 @@ class PlayerActivity : ComponentActivity() {
         }
         findViewById<View>(R.id.btn_play_next).setOnClickListener { playNextNow() }
         setUpRecs()
+        // "Player buttons" setting: make LiteTV's own buttons over the video bigger or smaller.
+        dev.litetv.ui.Device.scaleButtons(
+            dev.litetv.ui.Device.playerScale(),
+            findViewById(R.id.top_buttons), findViewById(R.id.recs_actions), upNext,
+            errorBox, findViewById(R.id.comments_close),
+        )
         if (dev.litetv.ui.Device.isPhone(this)) {
             phoneUi = PhonePlayerUi(
                 this,
@@ -222,6 +230,7 @@ class PlayerActivity : ComponentActivity() {
         preview.setFrames(emptyList())
         playerView.setExtraAdGroupMarkers(null, null)
         chapterText.visibility = View.GONE
+        findViewById<View>(R.id.btn_chapters).visibility = View.GONE
         pendingSeekMs = Store.resumePosition(u)
         titleText.text = title ?: ""
         phoneUi?.reset(title)
@@ -818,6 +827,7 @@ class PlayerActivity : ComponentActivity() {
     private fun chapterAt(posMs: Long): Chapter? = chapters().lastOrNull { it.startMs <= posMs }
 
     private fun setUpChapters(v: Video) {
+        findViewById<View>(R.id.btn_chapters).visibility = if (v.chapters.isNotEmpty()) View.VISIBLE else View.GONE
         val starts = v.chapters.map { it.startMs }.filter { it > 0 }
         if (starts.isEmpty()) {
             playerView.setExtraAdGroupMarkers(null, null)
@@ -1054,6 +1064,11 @@ class PlayerActivity : ComponentActivity() {
                 if (down) { playerView.requestFocus(); playerView.showController() }
                 return true
             }
+            // Back leaves the buttons (and hides the controls) instead of closing the video.
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) { playerView.requestFocus(); playerView.hideController() }
+                return true
+            }
             if (down) playerView.showController() // keep the controls up while choosing
             return super.dispatchKeyEvent(event)
         }
@@ -1087,11 +1102,10 @@ class PlayerActivity : ComponentActivity() {
             }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) { p.play(); playerView.showController() }; return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) { p.pause(); playerView.showController() }; return true }
-            // Up: the chapter list (if any), otherwise the top-bar buttons.
+            // Up: the buttons along the top (Chapters is one of them when the video has any).
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (down && event.repeatCount == 0) {
-                    if (!playerView.isControllerFullyVisible && chapters().isNotEmpty()) showChaptersDialog()
-                    else { playerView.showController(); focusTopBar() }
+                    playerView.showController(); focusTopBar()
                 }
                 return true
             }

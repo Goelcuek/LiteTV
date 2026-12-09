@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Liquid glass backdrop: deep night blue with soft colour glows. Static, drawn by the GPU as simple gradients. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient android:angle="315" android:startColor="#0B1024" android:centerColor="#0E0F22" android:endColor="#140B22" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.12" android:centerY="0.1"
+                android:gradientRadius="70%p" android:startColor="#5C3B6CFF" android:endColor="#003B6CFF" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.9" android:centerY="0.85"
+                android:gradientRadius="75%p" android:startColor="#4DC23BFF" android:endColor="#00C23BFF" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <gradient android:type="radial" android:centerX="0.55" android:centerY="0.55"
+                android:gradientRadius="55%p" android:startColor="#2E1FD1C8" android:endColor="#001FD1C8" />
+        </shape>
+    </item>
+</layer-list>

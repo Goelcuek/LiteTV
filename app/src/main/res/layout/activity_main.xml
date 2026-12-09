@@ -45,7 +45,7 @@
         android:id="@+id/nav"
         android:layout_width="220dp"
         android:layout_height="match_parent"
-        android:background="@drawable/nav_panel_bg"
+        android:background="?attr/ltNavPanelBg"
         android:elevation="12dp"
         android:orientation="vertical"
         android:paddingTop="28dp">

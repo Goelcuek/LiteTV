@@ -7,10 +7,64 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="ltCardBg">@drawable/card_bg</item>
+        <item name="ltPillBg">@drawable/pill_bg</item>
+        <item name="ltNavBg">@drawable/nav_bg</item>
+        <item name="ltNavPanelBg">@drawable/nav_panel_bg</item>
+        <item name="ltSettingRowBg">@drawable/setting_row_bg</item>
+        <item name="ltChipBg">@drawable/chip_bg</item>
+        <item name="ltInputBg">@drawable/input_bg</item>
+        <item name="ltPhoneChipBg">@drawable/phone_chip_bg</item>
+        <item name="ltPhoneDescBg">@drawable/phone_desc_bg</item>
+        <item name="ltBarBg">@drawable/bar_classic</item>
+        <item name="ltPageBg">@drawable/page_classic</item>
+        <item name="ltPillText">@color/pill_text</item>
+        <item name="ltSettingTitle">@color/setting_title</item>
+        <item name="ltSettingDesc">@color/setting_desc</item>
+        <item name="ltSettingValue">@color/setting_value</item>
+    </style>
+
+    <!-- Liquid glass: frosted see-through surfaces over a soft colour glow -->
+    <style name="Theme.LiteTV.Glass">
+        <item name="android:windowBackground">@drawable/glass_window</item>
+        <item name="android:colorPrimaryDark">#0B1024</item>
+        <item name="ltCardBg">@drawable/glass_card</item>
+        <item name="ltPillBg">@drawable/glass_pill</item>
+        <item name="ltNavBg">@drawable/glass_nav</item>
+        <item name="ltNavPanelBg">@drawable/glass_panel</item>
+        <item name="ltSettingRowBg">@drawable/glass_row</item>
+        <item name="ltChipBg">@drawable/glass_chip</item>
+        <item name="ltInputBg">@drawable/glass_input</item>
+        <item name="ltPhoneChipBg">@drawable/glass_phone_chip</item>
+        <item name="ltPhoneDescBg">@drawable/glass_desc</item>
+        <item name="ltBarBg">@drawable/glass_bar</item>
+        <item name="ltPageBg">@drawable/glass_window</item>
+        <item name="ltPillText">@color/glass_pill_text</item>
+        <item name="ltSettingTitle">@color/glass_setting_title</item>
+        <item name="ltSettingDesc">@color/glass_setting_desc</item>
+        <item name="ltSettingValue">@color/glass_setting_value</item>
     </style>
 
     <style name="Theme.LiteTV.Player">
         <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
+    <style name="Theme.LiteTV.Player.Glass">
+        <item name="ltCardBg">@drawable/glass_card</item>
+        <item name="ltPillBg">@drawable/glass_pill</item>
+        <item name="ltNavBg">@drawable/glass_nav</item>
+        <item name="ltNavPanelBg">@drawable/glass_panel</item>
+        <item name="ltSettingRowBg">@drawable/glass_row</item>
+        <item name="ltChipBg">@drawable/glass_chip</item>
+        <item name="ltInputBg">@drawable/glass_input</item>
+        <item name="ltPhoneChipBg">@drawable/glass_phone_chip</item>
+        <item name="ltPhoneDescBg">@drawable/glass_desc</item>
+        <item name="ltBarBg">@drawable/glass_bar</item>
+        <item name="ltPageBg">@drawable/glass_window</item>
+        <item name="ltPillText">@color/glass_pill_text</item>
+        <item name="ltSettingTitle">@color/glass_setting_title</item>
+        <item name="ltSettingDesc">@color/glass_setting_desc</item>
+        <item name="ltSettingValue">@color/glass_setting_value</item>
     </style>
 
     <!-- Phone player action chips -->
@@ -21,7 +75,7 @@
         <item name="android:gravity">center</item>
         <item name="android:paddingStart">14dp</item>
         <item name="android:paddingEnd">14dp</item>
-        <item name="android:background">@drawable/phone_chip_bg</item>
+        <item name="android:background">?attr/ltPhoneChipBg</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:singleLine">true</item>
@@ -76,7 +130,7 @@
         <item name="android:singleLine">true</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:background">@drawable/nav_bg</item>
+        <item name="android:background">?attr/ltNavBg</item>
         <item name="android:textColor">@color/nav_text</item>
         <item name="android:textSize">18sp</item>
     </style>
@@ -92,8 +146,8 @@
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:singleLine">true</item>
-        <item name="android:background">@drawable/chip_bg</item>
-        <item name="android:textColor">@color/pill_text</item>
+        <item name="android:background">?attr/ltChipBg</item>
+        <item name="android:textColor">?attr/ltPillText</item>
         <item name="android:textSize">15sp</item>
     </style>
 
@@ -106,8 +160,8 @@
         <item name="android:paddingBottom">8dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:background">@drawable/pill_bg</item>
-        <item name="android:textColor">@color/pill_text</item>
+        <item name="android:background">?attr/ltPillBg</item>
+        <item name="android:textColor">?attr/ltPillText</item>
         <item name="android:textSize">16sp</item>
     </style>
 </resources>

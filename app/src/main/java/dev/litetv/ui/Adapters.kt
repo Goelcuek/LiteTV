@@ -289,7 +289,7 @@ class RowAdapter(
         val list: RecyclerView = v.findViewById(R.id.row_list)
         val adapter = CardAdapter(
             onClick, onLongClick,
-            fixedWidthPx = (200 * v.resources.displayMetrics.density).toInt()
+            fixedWidthPx = (Device.rowCardDp() * v.resources.displayMetrics.density).toInt()
         )
 
         init {

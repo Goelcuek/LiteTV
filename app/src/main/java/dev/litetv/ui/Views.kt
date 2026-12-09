@@ -93,13 +93,14 @@ object Device {
 
     /** Browsing screens: phones stay upright; TVs and tablets do whatever the screen does. */
     fun setUpBrowse(a: android.app.Activity) {
+        applyTheme(a)
         if (isPhone(a)) a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         if (!isTv(a)) {
             // Phones and tablets keep the status bar (clock, battery) while browsing.
             @Suppress("DEPRECATION")
             a.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
             @Suppress("DEPRECATION")
-            a.window.statusBarColor = 0xFF0F0F0F.toInt()
+            a.window.statusBarColor = if (dev.litetv.data.Store.theme == 1) 0xFF0B1024.toInt() else 0xFF0F0F0F.toInt()
             androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView).apply {
                 show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
                 isAppearanceLightStatusBars = false
@@ -127,7 +128,49 @@ object Device {
 
     /** Grid columns for the space available ([usedDp] = menu and padding beside the grid). */
     fun gridSpan(c: android.content.Context, usedDp: Int = 80): Int {
-        if (isTv(c)) return 4
-        return ((c.resources.configuration.screenWidthDp - usedDp) / 190).coerceIn(1, 6)
+        val size = dev.litetv.data.Store.cardSize
+        if (isTv(c)) return listOf(5, 4, 3)[size.coerceIn(0, 2)]
+        val per = listOf(150, 190, 260)[size.coerceIn(0, 2)]
+        return ((c.resources.configuration.screenWidthDp - usedDp) / per).coerceIn(1, 6)
+    }
+
+    /** Card width in sideways rows (TV home), from the "Video size" setting. */
+    fun rowCardDp() = listOf(160, 200, 250)[dev.litetv.data.Store.cardSize.coerceIn(0, 2)]
+
+    /** Phone feed columns: two small cards side by side, or one big one. */
+    fun feedSpan() = if (dev.litetv.data.Store.cardSize == 0) 2 else 1
+
+    /** Scale for the player's buttons, from the "Player buttons" setting. */
+    fun playerScale() = listOf(0.8f, 1f, 1.3f)[dev.litetv.data.Store.playerButtons.coerceIn(0, 2)]
+
+    /** Makes every button inside [groups] bigger or smaller by [scale] (text and padding). */
+    fun scaleButtons(scale: Float, vararg groups: android.view.View?) {
+        if (scale == 1f) return
+        fun walk(v: android.view.View) {
+            if (v is android.widget.TextView && v.isClickable) {
+                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, v.textSize * scale)
+                v.setPadding((v.paddingLeft * scale).toInt(), (v.paddingTop * scale).toInt(),
+                    (v.paddingRight * scale).toInt(), (v.paddingBottom * scale).toInt())
+                v.layoutParams?.let { lp -> if (lp.height > 0) { lp.height = (lp.height * scale).toInt(); v.layoutParams = lp } }
+            } else if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        groups.filterNotNull().forEach { walk(it) }
+    }
+
+    /** Applies the chosen look (classic or liquid glass). Call before setContentView. */
+    fun applyTheme(a: android.app.Activity, player: Boolean = false) {
+        if (dev.litetv.data.Store.theme != 1) return
+        a.setTheme(if (player) dev.litetv.R.style.Theme_LiteTV_Player_Glass else dev.litetv.R.style.Theme_LiteTV_Glass)
+        if (!player) a.window.setBackgroundDrawableResource(dev.litetv.R.drawable.glass_window)
+    }
+
+    /** A drawable from the current theme (e.g. R.attr.ltPageBg). */
+    fun themed(c: android.content.Context, attr: Int): android.graphics.drawable.Drawable? {
+        val tv = android.util.TypedValue()
+        if (!c.theme.resolveAttribute(attr, tv, true)) return null
+        return if (tv.resourceId != 0) androidx.core.content.ContextCompat.getDrawable(c, tv.resourceId)
+        else android.graphics.drawable.ColorDrawable(tv.data)
     }
 }

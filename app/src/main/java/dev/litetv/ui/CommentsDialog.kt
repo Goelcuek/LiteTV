@@ -114,7 +114,7 @@ object CommentsDialog {
             setTextColor(ContextCompat.getColor(a, R.color.text))
             setLineSpacing(0f, 1.1f)
             isFocusable = true
-            setBackgroundResource(R.drawable.nav_bg)
+            background = Device.themed(a, R.attr.ltNavBg)
             setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
         }
     }

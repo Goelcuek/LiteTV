@@ -111,6 +111,9 @@ class MainActivity : ComponentActivity() {
 
     /** Profile and settings the home screen was built with; rebuilt if they change. */
     private val profileId = Profiles.current().id
+    /** Look settings the screen was built with; changing them rebuilds the screen. */
+    private var lookSig = ""
+    private fun lookSignature() = "${Store.theme}/${Store.cardSize}"
     private var homeSig = ""
 
     private fun homeSignature() = listOf(
@@ -121,6 +124,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Device.setUpBrowse(this)
+        lookSig = lookSignature()
         setContentView(if (phone) R.layout.activity_main_phone else R.layout.activity_main)
         list = findViewById(R.id.list)
         loading = findViewById(R.id.loading)
@@ -181,7 +185,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Switched profile (e.g. in Settings): start over with that profile's data.
-        if (Profiles.current().id != profileId) { recreate(); return }
+        if (Profiles.current().id != profileId || lookSignature() != lookSig) { recreate(); return }
         if (homeLoaded && homeSignature() != homeSig) {
             // A setting that changes what's shown (hide Shorts, history cleared, …): rebuild home.
             homeLoaded = false
@@ -276,7 +280,7 @@ class MainActivity : ComponentActivity() {
 
     // ---- Home: rows that fill in as each request completes ----
     private fun showHome() {
-        list.layoutManager = LinearLayoutManager(this)
+        list.layoutManager = feedLayout()
         list.adapter = rowAdapter
         if (homeLoaded) return
         homeLoaded = true
@@ -348,8 +352,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Home-style lists: TV rows stack vertically; phones may show two small cards side by side. */
+    private fun feedLayout(): RecyclerView.LayoutManager {
+        val span = if (phone) Device.feedSpan() else 1
+        if (span == 1) return LinearLayoutManager(this)
+        return androidx.recyclerview.widget.GridLayoutManager(this, span).apply {
+            spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) =
+                    if (list.adapter?.getItemViewType(position) == 0) span else 1 // headers span the row
+            }
+        }
+    }
+
     private fun showLibrary() {
-        list.layoutManager = LinearLayoutManager(this)
+        list.layoutManager = feedLayout()
         list.adapter = libraryAdapter
         val history = Store.history()
         val rows = listOfNotNull(
@@ -378,7 +394,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showTopic(s: Section, t: Topic) {
-        list.layoutManager = LinearLayoutManager(this)
+        list.layoutManager = feedLayout()
         list.adapter = t.adapter
         if (t.loaded) return
         t.loaded = true

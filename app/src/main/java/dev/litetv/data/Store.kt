@@ -229,6 +229,21 @@ object Store {
         get() = prefs.getBoolean("hide_shorts", false)
         set(v) = prefs.edit().putBoolean("hide_shorts", v).apply()
 
+    /** Size of video cards on home and in lists: 0 small (more per row), 1 medium, 2 large. */
+    var cardSize: Int
+        get() = prefs.getInt("card_size", 1)
+        set(v) = prefs.edit().putInt("card_size", v).apply()
+
+    /** Size of the player's own buttons: 0 small, 1 medium, 2 large. */
+    var playerButtons: Int
+        get() = prefs.getInt("player_buttons", 1)
+        set(v) = prefs.edit().putInt("player_buttons", v).apply()
+
+    /** Look of the app: 0 classic (dark), 1 liquid glass. */
+    var theme: Int
+        get() = prefs.getInt("theme", 0)
+        set(v) = prefs.edit().putInt("theme", v).apply()
+
     /** How far left/right jump while watching, in seconds. */
     var seekStep: Int
         get() = prefs.getInt("seek_step", 10)

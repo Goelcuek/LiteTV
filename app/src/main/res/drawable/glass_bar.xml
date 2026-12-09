@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone top/bottom bars: frosted strip with a hairline highlight -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient android:angle="270" android:startColor="#A6181E36" android:endColor="#BF10142A" />
+        </shape>
+    </item>
+    <item android:gravity="top" android:height="1dp">
+        <shape><solid android:color="#33FFFFFF" /></shape>
+    </item>
+</layer-list>
