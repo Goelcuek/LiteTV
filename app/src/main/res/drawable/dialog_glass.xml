@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Liquid glass dialog: smoky glass, top sheen and a light-catching rim. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+    <layer-list>
+        <item><shape><gradient android:angle="315" android:startColor="#8CFFFFFF" android:centerColor="#1FFFFFFF" android:endColor="#59FFFFFF" /><corners android:radius="28dp" /></shape></item>
+        <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape><solid android:color="#F21C1C1E" /><corners android:radius="27dp" /></shape></item>
+        <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp"><shape><gradient android:angle="270" android:startColor="#14FFFFFF" android:centerColor="#00FFFFFF" android:endColor="#00FFFFFF" /><corners android:radius="27dp" /></shape></item>
+    </layer-list>
+</inset>

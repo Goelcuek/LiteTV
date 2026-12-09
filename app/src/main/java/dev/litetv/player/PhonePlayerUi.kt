@@ -145,7 +145,8 @@ class PhonePlayerUi(
                 if (on) {
                     width = (36 * d).toInt(); height = width
                     gravity = Gravity.BOTTOM or Gravity.END
-                    setMargins(m, m, m, (2 * d).toInt())
+                    // Just above the seek bar (its line sits ~46dp up), not on it.
+                    setMargins(m, m, m, (60 * d).toInt())
                 } else {
                     width = size(); height = size()
                     gravity = Gravity.TOP or Gravity.END

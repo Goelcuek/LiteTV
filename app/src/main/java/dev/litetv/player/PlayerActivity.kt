@@ -1030,6 +1030,16 @@ class PlayerActivity : ComponentActivity() {
             setBackgroundColor(0)
             layoutParams = layoutParams.apply { height = (40 * d).toInt() }
         }
+        // Time centred in the strip under the seek bar.
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_time)?.apply {
+            setPadding(paddingLeft, 0, paddingRight, 0)
+            (layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
+                it.gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+                it.topMargin = 0; it.bottomMargin = 0
+                it.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                layoutParams = it
+            }
+        }
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.apply {
             (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { it.bottomMargin = (22 * d).toInt(); layoutParams = it }
         }

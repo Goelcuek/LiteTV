@@ -212,14 +212,14 @@ class MainActivity : ComponentActivity() {
         Section.LIBRARY -> showLibrary()
     }
 
-    /** Phone wordmark: "Lite" in white, "TV" in the logo's red. */
+    /** Phone wordmark: "Lite" in white, "TV" in the logo's violet. */
     private fun styleWordmark() {
         val t = findViewById<android.widget.TextView>(R.id.nav_logo) ?: return
         val name = getString(R.string.app_name)
         val i = name.indexOf("TV")
         if (i < 0) return
         t.text = android.text.SpannableString(name).apply {
-            setSpan(android.text.style.ForegroundColorSpan(0xFFFF3B4E.toInt()), i, i + 2, 0)
+            setSpan(android.text.style.ForegroundColorSpan(0xFF8C7BFF.toInt()), i, i + 2, 0)
         }
         t.letterSpacing = -0.02f
     }

@@ -1,7 +1,23 @@
 <resources>
+    <!-- Menus and dialogs, matching each theme -->
+    <style name="Dialog.LiteTV" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_classic</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#B3FFFFFF</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+    </style>
+
+    <style name="Dialog.LiteTV.Glass">
+        <item name="android:windowBackground">@drawable/dialog_glass</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+    </style>
+
     <style name="Theme.LiteTV" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
+        <item name="android:alertDialogTheme">@style/Dialog.LiteTV</item>
         <item name="android:colorPrimary">@color/bg</item>
         <item name="android:colorPrimaryDark">@color/bg</item>
         <item name="android:textColorPrimary">@color/text</item>
@@ -33,6 +49,7 @@
 
     <!-- Liquid glass: frosted see-through surfaces over a soft colour glow -->
     <style name="Theme.LiteTV.Glass">
+        <item name="android:alertDialogTheme">@style/Dialog.LiteTV.Glass</item>
         <item name="android:windowBackground">@drawable/glass_window</item>
         <item name="android:colorPrimaryDark">#000000</item>
         <item name="ltCardBg">@drawable/glass_card</item>
@@ -64,6 +81,7 @@
     </style>
 
     <style name="Theme.LiteTV.Player.Glass">
+        <item name="android:alertDialogTheme">@style/Dialog.LiteTV.Glass</item>
         <item name="ltCardBg">@drawable/glass_card</item>
         <item name="ltCardFg">@android:color/transparent</item>
         <item name="ltPillBg">@drawable/glass_pill_video</item>

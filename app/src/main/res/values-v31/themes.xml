@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: real glass, the dialog blurs whatever is behind it. -->
+    <style name="Dialog.LiteTV.Glass">
+        <item name="android:windowBackground">@drawable/dialog_glass_live</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+        <item name="android:windowBackgroundBlurRadius">40dp</item>
+        <item name="android:windowBlurBehindEnabled">true</item>
+        <item name="android:windowBlurBehindRadius">12dp</item>
+    </style>
+</resources>
