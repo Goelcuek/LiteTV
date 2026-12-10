@@ -164,6 +164,10 @@ open class PlayerActivity : ComponentActivity() {
         })
 
         findViewById<View>(R.id.btn_quality).setOnClickListener { showQualityDialog() }
+        findViewById<View>(R.id.btn_mini).apply {
+            visibility = if (canMini()) View.VISIBLE else View.GONE
+            setOnClickListener { enterMini() }
+        }
         findViewById<View>(R.id.btn_screen_off).apply {
             visibility = if (dev.litetv.ui.Device.isTv(this@PlayerActivity)) View.VISIBLE else View.GONE
             setOnClickListener { screenOff(true) }
@@ -335,6 +339,9 @@ open class PlayerActivity : ComponentActivity() {
         p.setPlaybackSpeed(speed)
         playerView.player = p
         player = p
+        // Play/pause from the remote and the system's mini-player controls while browsing.
+        session?.release()
+        session = runCatching { androidx.media3.session.MediaSession.Builder(this, p).build() }.getOrNull()
         return p
     }
 
@@ -345,6 +352,8 @@ open class PlayerActivity : ComponentActivity() {
         }
         handler.removeCallbacks(sponsorTick)
         playerView.player = null
+        session?.release()
+        session = null
         p.removeListener(listener)
         p.release()
         player = null
@@ -1101,6 +1110,38 @@ open class PlayerActivity : ComponentActivity() {
     }
 
     private var blackout: View? = null
+    private var session: androidx.media3.session.MediaSession? = null
+
+    /** TV: the system's picture-in-picture (bottom-right video while you browse). */
+    private fun canMini() = dev.litetv.ui.Device.isTv(this) &&
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun enterMini() {
+        if (!canMini() || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        val alone = isTaskRoot // opened from a link: there's no LiteTV page behind it
+        val params = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(16, 9)).build()
+        val ok = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
+        if (!ok) { toast("This TV doesn't support a mini player"); return }
+        if (alone) startActivity(Intent(this, dev.litetv.ui.MainActivity::class.java))
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPip, newConfig)
+        if (inPip) {
+            if (commentsPanel.visibility == View.VISIBLE) closeComments()
+            if (recsPanel.visibility == View.VISIBLE) closeRecs(showControls = false)
+            hideUpNext()
+            playerView.hideController()
+            playerView.useController = false
+            topBar.visibility = View.GONE
+        } else {
+            playerView.useController = true
+            // Closed from the mini player's own menu (not expanded): stop playing.
+            if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) finish()
+        }
+    }
 
     /** TV "Screen off": the picture goes black (sound keeps playing) until any button is pressed. */
     private fun screenOff(on: Boolean) {

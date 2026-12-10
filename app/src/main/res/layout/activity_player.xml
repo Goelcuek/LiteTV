@@ -88,6 +88,7 @@
         <TextView android:id="@+id/btn_comments" style="@style/Pill" android:layout_marginStart="10dp" android:text="Comments" />
         <TextView android:id="@+id/btn_speed" style="@style/Pill" android:layout_marginStart="10dp" android:text="Speed" />
         <TextView android:id="@+id/btn_quality" style="@style/Pill" android:layout_marginStart="10dp" android:text="Quality" />
+        <TextView android:id="@+id/btn_mini" style="@style/Pill" android:layout_marginStart="10dp" android:text="Mini player" android:visibility="gone" />
         <TextView android:id="@+id/btn_screen_off" style="@style/Pill" android:layout_marginStart="10dp" android:text="Screen off" android:visibility="gone" />
         </LinearLayout>
         </HorizontalScrollView>
