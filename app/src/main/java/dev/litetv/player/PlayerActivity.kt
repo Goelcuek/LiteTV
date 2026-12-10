@@ -164,6 +164,10 @@ open class PlayerActivity : ComponentActivity() {
         })
 
         findViewById<View>(R.id.btn_quality).setOnClickListener { showQualityDialog() }
+        findViewById<View>(R.id.btn_screen_off).apply {
+            visibility = if (dev.litetv.ui.Device.isTv(this@PlayerActivity)) View.VISIBLE else View.GONE
+            setOnClickListener { screenOff(true) }
+        }
         findViewById<View>(R.id.btn_chapters).setOnClickListener { showChaptersDialog() }
         findViewById<View>(R.id.btn_speed).setOnClickListener { showSpeedDialog() }
         findViewById<View>(R.id.btn_comments).apply {
@@ -283,6 +287,7 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (blackout != null) screenOff(false)
         // Free decoders and buffers as soon as we're not visible: important on 1 GB devices.
         saveProgress()
         releasePlayer()
@@ -1041,6 +1046,7 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         lastTouchAt = SystemClock.uptimeMillis()
+        if (blackout != null) { if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) screenOff(false); return true }
         if (mini?.onTouch(ev) == true) return true
         return super.dispatchTouchEvent(ev)
     }
@@ -1094,7 +1100,33 @@ open class PlayerActivity : ComponentActivity() {
         hideSystemBars()
     }
 
+    private var blackout: View? = null
+
+    /** TV "Screen off": the picture goes black (sound keeps playing) until any button is pressed. */
+    private fun screenOff(on: Boolean) {
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content)
+        if (on) {
+            if (blackout != null) return
+            playerView.hideController()
+            blackout = View(this).apply { setBackgroundColor(android.graphics.Color.BLACK); isClickable = true }
+                .also { root.addView(it, android.view.ViewGroup.LayoutParams(-1, -1)) }
+            // Lowest backlight too, on TVs that let apps set it.
+            window.attributes = window.attributes.apply { screenBrightness = 0f }
+        } else {
+            blackout?.let { root.removeView(it) }
+            blackout = null
+            window.attributes = window.attributes.apply {
+                screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (blackout != null) {
+            // Any button wakes the picture; that press does nothing else.
+            if (event.action == KeyEvent.ACTION_UP) screenOff(false)
+            return true
+        }
         if (dev.litetv.ui.GlassAlert.isShowing(this)) return super.dispatchKeyEvent(event)
         // Phone held sideways: Back returns to the upright layout first.
         if (event.keyCode == KeyEvent.KEYCODE_BACK && phoneUi?.portrait == false &&
