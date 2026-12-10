@@ -148,14 +148,16 @@ object Device {
      * Newer Android draws apps behind the status/navigation bars: pad the screen so nothing
      * (like the bottom tabs) ends up under the system buttons or the keyboard.
      */
-    fun keepClearOfSystemBars(a: android.app.Activity) {
+    /** [onTop] set: the screen draws under the status bar itself and gets its height here. */
+    fun keepClearOfSystemBars(a: android.app.Activity, onTop: ((Int) -> Unit)? = null) {
         val content = a.findViewById<android.view.View>(android.R.id.content) ?: return
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             val t = androidx.core.view.WindowInsetsCompat.Type.systemBars() or
                 androidx.core.view.WindowInsetsCompat.Type.displayCutout()
             val bars = insets.getInsets(t)
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            v.setPadding(bars.left, if (onTop != null) 0 else bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            onTop?.invoke(bars.top)
             insets
         }
         androidx.core.view.ViewCompat.requestApplyInsets(content)

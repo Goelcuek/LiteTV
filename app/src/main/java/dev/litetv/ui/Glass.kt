@@ -58,6 +58,16 @@ class GlassPainter(private val host: View) {
     /** How far in from the rim the glass bends what's behind (dp). */
     var lensDp = 16f
 
+    /**
+     * Progressive blur (the phone's top bar): no lens or rim; what's behind is blurred and fades
+     * out towards the bottom edge, with a soft dark scrim at the very top for the status bar.
+     */
+    var fadeOut = false
+
+    private val maskPaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+    private val scrimPaint = Paint()
+    private var fadeFor = 0
+
     /** Chromatic aberration: how far red and blue split apart where the glass bends (0 = none). */
     var dispersion = 0.35f
 
@@ -125,6 +135,25 @@ class GlassPainter(private val host: View) {
         val h = host.height
         if (!on || w == 0 || h == 0 || recording || capturing) return
         val glassLive = live() && c.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        if (fadeOut) {
+            if (fadeFor != h) {
+                fadeFor = h
+                // Fully blurred down to 55%, then fading to the sharp content below.
+                maskPaint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
+                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                scrimPaint.shader = LinearGradient(0f, 0f, 0f, h * 0.7f,
+                    0x73000000, 0x00000000, Shader.TileMode.CLAMP)
+            }
+            if (glassLive) {
+                val save = c.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
+                drawBackdrop(c, w, h)
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), maskPaint)
+                c.restoreToCount(save)
+            }
+            c.drawRect(0f, 0f, w.toFloat(), h * 0.7f, scrimPaint)
+            return
+        }
         if (glassLive) drawBackdrop(c, w, h)
         fill.color = tint
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
@@ -207,7 +236,7 @@ class GlassPainter(private val host: View) {
             capturing = false
             n.endRecording()
         }
-        val key = "$nw/$nh/$radiusPx/$blurDp/$lensDp/$dispersion"
+        val key = "$nw/$nh/$radiusPx/$blurDp/$lensDp/$dispersion/$fadeOut"
         if (key != effectKey) {
             effectKey = key
             n.setRenderEffect(effect(w * SCALE, h * SCALE, pad * SCALE, radiusPx * SCALE))
@@ -227,7 +256,7 @@ class GlassPainter(private val host: View) {
         )
         val blur = RenderEffect.createBlurEffect(blurDp * d * SCALE, blurDp * d * SCALE, Shader.TileMode.CLAMP)
         val frosted = RenderEffect.createChainEffect(blur, vivid)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || lensDp <= 0f) return frosted
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || lensDp <= 0f || fadeOut) return frosted
         val lens = RuntimeShader(if (dispersion > 0f) REFRACTION_DISPERSION else REFRACTION).apply {
             val rr = r.coerceAtMost(minOf(gw, gh) / 2)
             setFloatUniform("size", gw, gh)

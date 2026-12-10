@@ -251,6 +251,17 @@ class MainActivity : ComponentActivity() {
             top.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.top_fade_black)
             top.layoutParams = top.layoutParams.apply { height = (72 * d).toInt() }
             if (live) {
+                // Top: the feed scrolls up under the status bar and blurs out, like a music app's header.
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                top.background = null
+                top.glass.apply { source = list; tint = 0; blurDp = 22f; lensDp = 0f; rim = false; fadeOut = true; pageColor = 0xFF000000.toInt(); on = true }
+                val baseTop = list.paddingTop
+                Device.keepClearOfSystemBars(this) { status ->
+                    top.setPadding(0, status, 0, (28 * d).toInt())
+                    top.layoutParams = top.layoutParams.apply { height = status + (84 * d).toInt() }
+                    list.setPadding(list.paddingLeft, baseTop + status, list.paddingRight, list.paddingBottom)
+                }
                 bar.background = null
                 // BitChord's tab bar: 8dp blur, 24dp lens with depth and colour dispersion, #121212 at 40%.
                 bar.glass.apply { source = list; tint = 0x66121212; blurDp = 8f; lensDp = 24f; dispersion = 1f; pageColor = 0xFF000000.toInt(); on = true }
