@@ -80,6 +80,12 @@
         <item name="android:windowBackground">@android:color/black</item>
     </style>
 
+    <!-- Phone player: translucent so it can shrink into a mini player (made opaque at runtime). -->
+    <style name="Theme.LiteTV.Player.Translucent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
     <style name="Theme.LiteTV.Player.Glass">
         <item name="android:alertDialogTheme">@style/Dialog.LiteTV.Glass</item>
         <item name="ltCardBg">@drawable/glass_card</item>

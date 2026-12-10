@@ -188,8 +188,24 @@ class PhonePlayerUi(
         }
     }
 
+    /** The video (with its overlay) and the details under it, for the mini player. */
+    val videoRow: View get() = row
+    val details: View get() = area
+    private var mini = false
+
+    /** Mini player: the video fills the (small) window and nothing else shows. */
+    fun setMini(on: Boolean) {
+        mini = on
+        if (on) {
+            row.layoutParams = FrameLayout.LayoutParams(-1, -1)
+            area.visibility = View.GONE
+            overlay.visibility = View.GONE
+        } else applyOrientation()
+    }
+
     /** Lays the screen out for the current orientation (call on every configuration change). */
     fun applyOrientation() {
+        if (mini) return
         val w = a.resources.displayMetrics.widthPixels
         if (portrait) {
             val h = w * 9 / 16

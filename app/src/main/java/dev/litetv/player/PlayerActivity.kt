@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
-class PlayerActivity : ComponentActivity() {
+open class PlayerActivity : ComponentActivity() {
 
     private lateinit var playerView: PlayerView
     private lateinit var loading: ProgressBar
@@ -98,13 +98,17 @@ class PlayerActivity : ComponentActivity() {
 
     /** Phone layout (video on top, details and up next below when upright); null on TVs. */
     private var phoneUi: PhonePlayerUi? = null
+    private var mini: MiniPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         dev.litetv.ui.Device.applyTheme(this, player = true)
         dev.litetv.ui.Device.fastestRefresh(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_player)
-        if (!dev.litetv.ui.Device.isTv(this) && Store.theme == 1 && dev.litetv.ui.GlassPainter.SUPPORTED) {
+        if (this is PhonePlayerActivity) window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        if (this is PhonePlayerActivity ||
+            (!dev.litetv.ui.Device.isTv(this) && Store.theme == 1 && dev.litetv.ui.GlassPainter.SUPPORTED)) {
+            // Texture-drawn video: it can be scaled (mini player) and seen through glass.
             // Liquid glass on phones: a texture-drawn player, so the glass buttons can see the video.
             val old = findViewById<View>(R.id.player)
             val parent = old.parent as android.view.ViewGroup
@@ -209,6 +213,21 @@ class PlayerActivity : ComponentActivity() {
                 },
             )
             phoneUi?.glassPills(findViewById(R.id.top_buttons))
+            if (this is PhonePlayerActivity && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                mini = MiniPlayer(this, findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.widget.FrameLayout,
+                    phoneUi!!, object : MiniPlayer.Hooks {
+                        override fun setControlsEnabled(on: Boolean) {
+                            playerView.useController = on
+                            if (!on) { playerView.hideController(); phoneUi?.onControls(View.GONE) }
+                        }
+                        override fun beforeMinimize() {
+                            if (commentsPanel.visibility == View.VISIBLE) closeComments()
+                            if (recsPanel.visibility == View.VISIBLE) closeRecs()
+                            hideUpNext()
+                        }
+                        override fun close() = finish()
+                    })
+            }
         }
         findViewById<View>(R.id.btn_cancel_next).setOnClickListener { cancelCountdown() }
 
@@ -217,6 +236,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // A video picked on the page behind the mini player: grow back and play it.
+        if (mini?.isMini == true) mini?.expand()
         saveProgress()
         handleIntent(intent)
     }
@@ -1020,12 +1041,13 @@ class PlayerActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         lastTouchAt = SystemClock.uptimeMillis()
+        if (mini?.onTouch(ev) == true) return true
         return super.dispatchTouchEvent(ev)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus && mini?.isMini != true) hideSystemBars()
     }
 
     /** Full screen on phones: hide the status and navigation bars (swipe from an edge to see them). */
@@ -1195,15 +1217,20 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_INDEX = "index"
         private const val EXTRA_FROM_START = "from_start"
 
+        /** Phones (Android 11+) get the player that can shrink into a mini player. */
+        fun playerClass(ctx: Context): Class<out PlayerActivity> =
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && dev.litetv.ui.Device.isPhone(ctx))
+                PhonePlayerActivity::class.java else PlayerActivity::class.java
+
         fun intent(ctx: Context, url: String, title: String? = null, fromStart: Boolean = false) =
-            Intent(ctx, PlayerActivity::class.java)
+            Intent(ctx, playerClass(ctx))
                 .putExtra(EXTRA_URL, url)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_FROM_START, fromStart)
 
         /** Plays [urls] in order, starting at [index] (playlists). */
         fun queueIntent(ctx: Context, urls: List<String>, index: Int) =
-            Intent(ctx, PlayerActivity::class.java)
+            Intent(ctx, playerClass(ctx))
                 .putStringArrayListExtra(EXTRA_QUEUE, ArrayList(urls))
                 .putExtra(EXTRA_INDEX, index)
     }

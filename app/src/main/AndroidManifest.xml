@@ -68,6 +68,14 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Phones (Android 11+): the same player, translucent so it can become a mini player. -->
+        <activity
+            android:name=".player.PhonePlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.LiteTV.Player.Translucent" />
+
         <activity
             android:name=".player.PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
