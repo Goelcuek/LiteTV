@@ -208,9 +208,16 @@ object Store {
     fun putJson(key: String, o: JSONObject) = prefs.edit().putString(key, o.toString()).apply()
 
     // ---- Settings ----
-    var maxHeight: Int
-        get() = prefs.getInt("max_height", 1080)
-        set(v) = prefs.edit().putInt("max_height", v).apply()
+    /**
+     * Video quality: videos open (and stay) at this height when they have it, else the nearest
+     * lower one. 0 = Auto, which adapts to the connection. Was a maximum ("max_height") before.
+     */
+    var quality: Int
+        get() = prefs.getInt("quality", prefs.getInt("max_height", 1080))
+        set(v) = prefs.edit().putInt("quality", v).apply()
+
+    /** Height used to pick a single stream (fallbacks, muxed): the chosen quality, or 1080p for Auto. */
+    val streamHeight: Int get() = quality.takeIf { it > 0 } ?: 1080
 
     /** "avc1" (H.264, hardware-decoded everywhere), "vp9" or "av01". */
     var codec: String

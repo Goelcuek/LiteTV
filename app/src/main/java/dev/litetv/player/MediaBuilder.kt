@@ -141,7 +141,9 @@ object MediaBuilder {
             val codec = if (o.mode == Mode.ADAPTIVE_OTHER_CODEC) {
                 if (o.codec == "avc1") "vp9" else "avc1"
             } else o.codec
-            runCatching { buildAdaptive(info, item, o.maxHeight, codec, o.audioTrackId) }
+            // Every height goes in the manifest; the player picks the chosen quality from it,
+            // and the in-player Quality menu can switch to any of them.
+            runCatching { buildAdaptive(info, item, 4320, codec, o.audioTrackId) }
                 .onFailure { Log.w(TAG, "Adaptive DASH failed, falling back", it) }
                 .getOrNull()?.let { return it }
         }

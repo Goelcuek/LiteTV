@@ -282,7 +282,7 @@ class PlayerActivity : ComponentActivity() {
         player?.let { return it }
         val trackSelector = DefaultTrackSelector(this).apply {
             parameters = buildUponParameters()
-                .setMaxVideoSize(Int.MAX_VALUE, Store.maxHeight)
+                .applyQuality()
                 .setExceedRendererCapabilitiesIfNecessary(false)
                 .build()
         }
@@ -428,7 +428,7 @@ class PlayerActivity : ComponentActivity() {
                     3 -> MediaBuilder.Mode.MUXED
                     else -> MediaBuilder.Mode.ADAPTIVE
                 }
-                val opts = MediaBuilder.Options(Store.maxHeight, Store.codec, audioTrackId, subtitle, mode)
+                val opts = MediaBuilder.Options(Store.streamHeight, Store.codec, audioTrackId, subtitle, mode)
                 val source = withContext(Dispatchers.IO) { MediaBuilder.build(v, opts) }
                 val p = player ?: return@launch
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
@@ -642,6 +642,21 @@ class PlayerActivity : ComponentActivity() {
             }.show()
     }
 
+    /**
+     * The chosen quality: always the best stream at or below it (no adapting, so videos open
+     * at that quality instead of starting low). Auto: adapt to the connection.
+     */
+    private fun <B : androidx.media3.common.TrackSelectionParameters.Builder> B.applyQuality(): B = apply {
+        val q = Store.quality
+        if (q > 0) {
+            setMaxVideoSize(Int.MAX_VALUE, q)
+            setForceHighestSupportedBitrate(true)
+        } else {
+            setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+            setForceHighestSupportedBitrate(false)
+        }
+    }
+
     private fun showQualityDialog() {
         val p = player ?: return
         val group = p.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return
@@ -649,7 +664,7 @@ class PlayerActivity : ComponentActivity() {
             .filter { group.isTrackSupported(it) }
             .map { it to group.getTrackFormat(it) }
             .sortedByDescending { it.second.height }
-        val labels = listOf("Auto") + options.map { (_, f) ->
+        val labels = listOf(if (Store.quality > 0) "Default (${Store.quality}p)" else "Auto") + options.map { (_, f) ->
             "${f.height}p" + (if (f.frameRate > 30f) "${f.frameRate.toInt()}" else "") +
                 (if (f.bitrate > 0) "  (${f.bitrate / 1000} kbps)" else "")
         }

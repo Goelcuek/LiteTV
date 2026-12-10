@@ -330,8 +330,11 @@ class SettingsActivity : ComponentActivity() {
             },
             Section("Playback", "How videos play on this TV.", R.drawable.ic_cat_playback) {
                 listOf(
-                    Choice("Maximum quality", "Lower it if videos stall on a slow connection.",
-                        heightLabels, { heights.indexOf(Store.maxHeight).coerceAtLeast(0) }) { Store.maxHeight = heights[it] },
+                    Choice("Video quality", "Videos open at this quality (or the nearest lower one a video has). " +
+                        "Auto adapts to your connection instead.",
+                        listOf("Auto") + heightLabels, { (listOf(0) + heights).indexOf(Store.quality).coerceAtLeast(0) }) {
+                        Store.quality = (listOf(0) + heights)[it]
+                    },
                     Choice("Video format", "H.264 works on every TV. VP9 and AV1 look better if your TV can decode them.",
                         codecLabels, { codecs.indexOf(Store.codec).coerceAtLeast(0) }) { Store.codec = codecs[it] },
                     Choice("Left / right skips", "How far the remote's left and right buttons jump.",
