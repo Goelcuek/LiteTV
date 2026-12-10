@@ -338,7 +338,7 @@ object Repo {
             .values.map { it.toMutableList() }
         val out = ArrayList<Card>()
         var added = true
-        while (added && out.size < 60) {
+        while (added && out.size < 90) {
             added = false
             for (g in groups) if (g.isNotEmpty()) { out += g.removeAt(0); added = true }
         }
@@ -375,7 +375,7 @@ object Repo {
         val history = Store.history().filter { it.type == Card.VIDEO }
         if (history.isEmpty()) return emptyList()
         val watched = history.map { it.url }.toHashSet()
-        val seeds = history.distinctBy { it.channelUrl ?: it.url }.take(4)
+        val seeds = history.distinctBy { it.channelUrl ?: it.url }.take(6)
         val groups = coroutineScope {
             seeds.map { seed ->
                 async {
@@ -390,7 +390,7 @@ object Repo {
         val out = ArrayList<Card>()
         val seen = HashSet<String>()
         var added = true
-        while (added && out.size < 40) {
+        while (added && out.size < 60) {
             added = false
             for (g in groups) {
                 while (g.isNotEmpty()) {

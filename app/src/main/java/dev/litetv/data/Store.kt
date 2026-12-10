@@ -178,11 +178,11 @@ object Store {
     fun addRelated(seedTitle: String, related: List<Card>) {
         if (related.isEmpty()) return
         val note = "Because you watched $seedTitle"
-        val tagged = related.filter { it.type == Card.VIDEO && !it.live }.take(12).map { it.copy(note = note) }
+        val tagged = related.filter { it.type == Card.VIDEO && !it.live }.take(16).map { it.copy(note = note) }
         val urls = tagged.map { it.url }.toHashSet()
         val list = readList("pool").filterNot { it.url in urls || it.note == note }.toMutableList()
         list.addAll(0, tagged)
-        writeList("pool", list.take(144)) // ~12 seed videos worth
+        writeList("pool", list.take(240)) // ~15 seed videos worth
     }
 
     fun relatedPool(): List<Card> = readList("pool")

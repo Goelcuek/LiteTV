@@ -87,6 +87,8 @@ class CardAdapter(
         private val badge: TextView = v.findViewById(R.id.badge)
         private val progress: View = v.findViewById(R.id.progress)
         private val avatar: TextView? = v.findViewById(R.id.avatar)
+        /** Phone-style card: the picture spans the screen, so it needs a big thumbnail. */
+        private val bigPicture = avatar != null
 
         init {
             v.findViewById<View?>(R.id.more)?.apply {
@@ -130,7 +132,15 @@ class CardAdapter(
             thumb.scaleType = if (isChannel) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
             val id = if (Store.deArrow) c.videoId else null
             val cached = id?.let { DeArrow.cached(it) }
-            thumb.load(cached?.thumb ?: c.thumb)
+            val hi = if (cached?.thumb == null && bigPicture) hiResThumb(c) else null
+            if (hi != null) {
+                // YouTube's 1280x720 (or 480x360 for small cards); the list's picture if a video has none.
+                thumb.load(hi) {
+                    listener(onError = { _, _ -> if (boundUrl == c.url) thumb.load(c.thumb) })
+                }
+            } else {
+                thumb.load(cached?.thumb ?: c.thumb)
+            }
             cached?.title?.let { title.text = it }
             if (id != null && cached == null) {
                 // Community titles/thumbnails (DeArrow), applied if this view still shows the card.
@@ -173,6 +183,15 @@ class CardAdapter(
 data class Row(val title: String, val cards: List<Card>, val hero: Boolean = false)
 
 /** Vertical list of rows (the home screen): one optional hero banner + horizontal card rows. */
+/** A sharper thumbnail for full-width phone cards (lists give about 320x180). */
+private fun hiResThumb(c: Card): String? {
+    if (c.type != Card.VIDEO || c.live) return null
+    val id = c.videoId ?: return null
+    if (c.thumb != null && !c.thumb.contains("ytimg.com")) return null
+    return if (dev.litetv.data.Store.cardSize == 0) "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+    else "https://i.ytimg.com/vi/$id/hq720.jpg"
+}
+
 /** A list made of titled rows; TVs show them as sideways shelves, phones as one vertical feed. */
 abstract class RowsAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     abstract fun submit(list: List<Row>)
@@ -187,6 +206,8 @@ class FeedAdapter(
     onLongClick: (Card) -> Unit,
     /** Videos shown per row (the header's "See all" can open the rest). */
     private val perRow: Int = 8,
+    /** How many videos a given row shows, when it differs from [perRow]. */
+    private val perRowFor: (title: String) -> Int = { perRow },
     /** Returns true if the row [title] has a "See all" page, and opens it when [open] is set. */
     private val seeAll: (title: String, open: Boolean) -> Boolean = { _, _ -> false },
 ) : RowsAdapter() {
@@ -199,7 +220,7 @@ class FeedAdapter(
         entries.clear()
         for (r in rows) {
             entries += r.title
-            entries.addAll(r.cards.take(perRow))
+            entries.addAll(r.cards.take(perRowFor(r.title)))
         }
         notifyDataSetChanged()
     }

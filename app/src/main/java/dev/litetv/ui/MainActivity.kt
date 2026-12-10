@@ -46,7 +46,8 @@ class MainActivity : ComponentActivity() {
     private val phone by lazy { Device.isPhone(this) }
 
     private fun makeRows(onLong: (Card) -> Unit, seeAll: (String, Boolean) -> Boolean = { _, _ -> false }): RowsAdapter =
-        if (phone) FeedAdapter({ Nav.open(this, it) }, onLong, seeAll = seeAll)
+        if (phone) FeedAdapter({ Nav.open(this, it) }, onLong,
+            perRowFor = { if (it == ROW_FOR_YOU) 60 else 8 }, seeAll = seeAll)
         else RowAdapter(onClick = { Nav.open(this, it) }, onLongClick = onLong, onPlay = { Nav.play(this, it) })
 
     private val rowAdapter by lazy {
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
     private var tvChannelPublished = false
 
     private val rowOrder = listOf(
-        ROW_CONTINUE, ROW_FOR_YOU, ROW_LATER, ROW_SUBS, ROW_CHANNELS,
+        ROW_FOR_YOU, ROW_CONTINUE, ROW_LATER, ROW_SUBS, ROW_CHANNELS,
     ) + Repo.HOME_KIOSKS.map { it.second }
 
     /** Profile and settings the home screen was built with; rebuilt if they change. */
@@ -251,7 +252,8 @@ class MainActivity : ComponentActivity() {
             top.layoutParams = top.layoutParams.apply { height = (72 * d).toInt() }
             if (live) {
                 bar.background = null
-                bar.glass.apply { source = list; tint = 0x8C1C1C1E.toInt(); blurDp = 22f; lensDp = 24f; dispersion = 0.5f; pageColor = 0xFF000000.toInt(); on = true }
+                // BitChord's tab bar: 8dp blur, 24dp lens with depth and colour dispersion, #121212 at 40%.
+                bar.glass.apply { source = list; tint = 0x66121212; blurDp = 8f; lensDp = 24f; dispersion = 1f; pageColor = 0xFF000000.toInt(); on = true }
             }
         } else {
             // Content slides under the side menu so there is something behind the glass.
@@ -395,14 +397,14 @@ class MainActivity : ComponentActivity() {
                 addRow(Row(ROW_CHANNELS, fromChannels))
             }
         }
-        if (Repo.forYou().isEmpty()) {
-            // YouTube returned no related videos while watching: search for similar ones instead.
-            lifecycleScope.launch {
-                val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
-                if (recs.isNotEmpty()) {
-                    addRow(Row(ROW_FOR_YOU, recs))
-                    publishTvChannel(recs, preferred = true)
-                }
+        // More recommendations: videos like what you watched (searched), after the ones
+        // YouTube suggested next to your videos.
+        if (!Store.kids) lifecycleScope.launch {
+            val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
+            if (recs.isNotEmpty()) {
+                val local = Repo.forYou()
+                addRow(Row(ROW_FOR_YOU, (local + recs).distinctBy { it.url }.take(90)))
+                if (local.isEmpty()) publishTvChannel(recs, preferred = true)
             }
         }
 
@@ -518,7 +520,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshLocalRows() {
         val forYou = Repo.forYou()
         if (forYou.isNotEmpty()) {
-            addRow(Row(ROW_FOR_YOU, forYou.take(30)))
+            addRow(Row(ROW_FOR_YOU, forYou.take(60)))
             publishTvChannel(forYou, preferred = true)
         }
         val cont = Store.history().filter { it.positionMs > 15_000 }.take(20)

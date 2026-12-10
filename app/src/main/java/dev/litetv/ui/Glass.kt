@@ -123,17 +123,22 @@ class GlassPainter(private val host: View) {
     fun draw(c: Canvas) {
         val w = host.width
         val h = host.height
-        if (!on || w == 0 || h == 0 || recording) return
-        if (live() && c.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) drawBackdrop(c, w, h)
+        if (!on || w == 0 || h == 0 || recording || capturing) return
+        val glassLive = live() && c.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        if (glassLive) drawBackdrop(c, w, h)
         fill.color = tint
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
-        // Soft light across the top half, like a curved glass surface.
-        if (sheenFor != h) {
-            sheenFor = h
-            sheen.shader = LinearGradient(0f, 0f, 0f, h * 0.6f, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        if (!glassLive) {
+            // Without a live backdrop: soft light across the top half, like a curved glass surface.
+            if (sheenFor != h) {
+                sheenFor = h
+                sheen.shader = LinearGradient(0f, 0f, 0f, h * 0.6f, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            }
+            c.drawRect(0f, 0f, w.toFloat(), h * 0.6f, sheen)
         }
-        c.drawRect(0f, 0f, w.toFloat(), h * 0.6f, sheen)
-        if (rim) {
+        if (rim && glassLive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            drawHighlight(c, w, h)
+        } else if (rim) {
             val key = (w.toLong() shl 32) or h.toLong()
             if (key != rimFor) {
                 rimFor = key
@@ -149,9 +154,39 @@ class GlassPainter(private val host: View) {
         }
     }
 
+    private var hiPaint: Paint? = null
+    private var hiShader: Any? = null // RuntimeShader on API 33+
+    private var hiFor = ""
+
+    /** Kyant0's default highlight: 0.5dp lit rim, from 45 degrees, half strength, added on top. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun drawHighlight(c: Canvas, w: Int, h: Int) {
+        val r = radiusPx.coerceAtMost(minOf(w, h) / 2f)
+        val key = "$w/$h/$r"
+        val p = hiPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = kotlin.math.ceil(0.5f * d) * 2f // half of it falls outside and is clipped
+            blendMode = android.graphics.BlendMode.PLUS
+            alpha = 128
+            maskFilter = android.graphics.BlurMaskFilter(0.25f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }.also { hiPaint = it }
+        if (key != hiFor) {
+            hiFor = key
+            val sh = (hiShader as? RuntimeShader) ?: RuntimeShader(HIGHLIGHT).also { hiShader = it }
+            sh.setFloatUniform("size", w.toFloat(), h.toFloat())
+            sh.setFloatUniform("cornerRadii", floatArrayOf(r, r, r, r))
+            sh.setColorUniform("color", android.graphics.Color.WHITE)
+            sh.setFloatUniform("angle", (45.0 * Math.PI / 180.0).toFloat())
+            sh.setFloatUniform("falloff", 1f)
+            p.shader = sh
+        }
+        c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, p)
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
     private fun drawBackdrop(c: Canvas, w: Int, h: Int) {
         val src = source ?: return
+        GlassEdgeEffectFactory.guard(src) // lists added since the last frame too (cheap tree walk)
         val n = (node as? RenderNode) ?: RenderNode("glass").also { node = it }
         host.getLocationInWindow(pos)
         src.getLocationInWindow(srcPos)
@@ -165,9 +200,11 @@ class GlassPainter(private val host: View) {
             rc.scale(SCALE, SCALE)
             rc.translate(-(pos[0] - srcPos[0] - pad), -(pos[1] - srcPos[1] - pad))
             recording = true
+            capturing = true
             src.draw(rc)
         } finally {
             recording = false
+            capturing = false
             n.endRecording()
         }
         val key = "$nw/$nh/$radiusPx/$blurDp/$lensDp/$dispersion"
@@ -184,19 +221,22 @@ class GlassPainter(private val host: View) {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun effect(gw: Float, gh: Float, origin: Float, r: Float): RenderEffect {
+        // Same chain as Kyant0/backdrop (BitChord): vibrancy, then blur, then the lens.
         val vivid = RenderEffect.createColorFilterEffect(
-            ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.6f) })
+            ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
         )
         val blur = RenderEffect.createBlurEffect(blurDp * d * SCALE, blurDp * d * SCALE, Shader.TileMode.CLAMP)
-        val frosted = RenderEffect.createChainEffect(blur, vivid) // colour first, then blur
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return frosted
-        val lens = RuntimeShader(LENS).apply {
+        val frosted = RenderEffect.createChainEffect(blur, vivid)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || lensDp <= 0f) return frosted
+        val lens = RuntimeShader(if (dispersion > 0f) REFRACTION_DISPERSION else REFRACTION).apply {
+            val rr = r.coerceAtMost(minOf(gw, gh) / 2)
             setFloatUniform("size", gw, gh)
-            setFloatUniform("origin", origin, origin)
-            setFloatUniform("radius", r.coerceAtMost(minOf(gw, gh) / 2))
+            setFloatUniform("offset", -origin, -origin)
+            setFloatUniform("cornerRadii", floatArrayOf(rr, rr, rr, rr))
             setFloatUniform("refractionHeight", lensDp * d * SCALE)
-            setFloatUniform("refractionAmount", lensDp * d * SCALE)
-            setFloatUniform("dispersion", dispersion)
+            setFloatUniform("refractionAmount", -lensDp * d * SCALE)
+            setFloatUniform("depthEffect", 1f)
+            if (dispersion > 0f) setFloatUniform("chromaticAberration", dispersion)
         }
         return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(lens, "content"), frosted)
     }
@@ -206,54 +246,174 @@ class GlassPainter(private val host: View) {
         private const val SCALE = 1 / 3f
         private const val PAD_DP = 28f
 
-        /** Rounded-rectangle lens: near the rim, pixels are pulled from further inside. */
-        private const val LENS = """
-uniform shader content;
-uniform float2 size;
-uniform float2 origin;
-uniform float radius;
-uniform float refractionHeight;
-uniform float refractionAmount;
-uniform float dispersion;
+        /** True while a glass view records what's behind it (see [GlassEdgeEffectFactory]). */
+        @JvmStatic var capturing = false
+            internal set
 
-float sdRoundRect(float2 p, float2 hs, float r) {
-    float2 q = abs(p) - (hs - float2(r));
-    return length(max(q, 0.0)) - r + min(max(q.x, q.y), 0.0);
+        // The shaders below are Kyant0/backdrop v2.0.0's, unchanged
+        // (https://github.com/Kyant0/backdrop, Copyright 2025 Kyant, Apache License 2.0).
+        private const val SDF = """
+float radiusAt(float2 coord, float4 radii) {
+    if (coord.x >= 0.0) {
+        if (coord.y <= 0.0) return radii.y;
+        else return radii.z;
+    } else {
+        if (coord.y <= 0.0) return radii.x;
+        else return radii.w;
+    }
 }
 
-float2 gradRoundRect(float2 p, float2 hs, float r) {
-    float2 q = abs(p) - (hs - float2(r));
-    if (q.x >= 0.0 || q.y >= 0.0) return sign(p) * normalize(max(q, 0.0));
-    float gx = step(q.y, q.x);
-    return sign(p) * float2(gx, 1.0 - gx);
+float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float outside = length(max(cornerCoord, 0.0)) - radius;
+    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+    return outside + inside;
+}
+
+float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+        return sign(coord) * normalize(max(cornerCoord, 0.0));
+    } else {
+        float gradX = step(cornerCoord.y, cornerCoord.x);
+        return sign(coord) * float2(gradX, 1.0 - gradX);
+    }
+}
+"""
+
+        private const val REFRACTION = """
+uniform shader content;
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float depthEffect;
+""" + SDF + """
+float circleMap(float x) {
+    return 1.0 - sqrt(1.0 - x * x);
 }
 
 half4 main(float2 coord) {
-    float2 hs = size * 0.5;
-    float2 p = coord - origin - hs;
-    float sd = sdRoundRect(p, hs, radius);
-    if (sd > 0.0 || -sd >= refractionHeight) return content.eval(coord);
-    // How far in from the rim (0 at the rim, 1 where the glass is flat). The bend fades out smoothly and
-    // never changes faster than the content itself moves, so what's behind always slides the same way
-    // you scroll (a steeper curve folds the image over and makes it run backwards near the edge).
-    float t = (-sd) / refractionHeight;
-    float amount = min(refractionAmount, refractionHeight * 0.45);
-    float bend = amount * (1.0 - t) * (1.0 - t);
-    float gr = min(radius * 1.5, min(hs.x, hs.y));
-    float2 g = normalize(gradRoundRect(p, hs, gr) + normalize(p + float2(0.0001)));
-    // Dispersion: red, green and blue bend by different amounts, so edges pick up colour fringes.
-    float split = bend * dispersion;
-    half4 cg = content.eval(coord - bend * g);
-    half r = content.eval(coord - (bend + split) * g).r;
-    half b = content.eval(coord - (bend - split) * g).b;
-    half4 c = half4(r, cg.g, b, cg.a);
-    // Specular: a thin bright band right at the rim, strongest where it faces the light (top left).
-    float rimBand = 1.0 - smoothstep(0.0, refractionHeight * 0.28, -sd);
-    float facing = max(dot(g, normalize(float2(-0.7, -1.0))), 0.0) + 0.35 * max(dot(g, normalize(float2(0.7, 1.0))), 0.0);
-    c.rgb += half3(rimBand * facing * 0.45);
-    return c;
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    float2 refractedCoord = coord + d * grad;
+    return content.eval(refractedCoord);
 }
 """
+
+        private const val REFRACTION_DISPERSION = """
+uniform shader content;
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float depthEffect;
+uniform float chromaticAberration;
+""" + SDF + """
+float circleMap(float x) {
+    return 1.0 - sqrt(1.0 - x * x);
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    if (-sd >= refractionHeight) {
+        return content.eval(coord);
+    }
+    sd = min(sd, 0.0);
+    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    float2 refractedCoord = coord + d * grad;
+    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float2 dispersedCoord = d * grad * dispersionIntensity;
+
+    half4 color = half4(0.0);
+    half4 red = content.eval(refractedCoord + dispersedCoord);
+    color.r += red.r / 3.5;
+    color.a += red.a / 7.0;
+    half4 orange = content.eval(refractedCoord + dispersedCoord * (2.0 / 3.0));
+    color.r += orange.r / 3.5;
+    color.g += orange.g / 7.0;
+    color.a += orange.a / 7.0;
+    half4 yellow = content.eval(refractedCoord + dispersedCoord * (1.0 / 3.0));
+    color.r += yellow.r / 3.5;
+    color.g += yellow.g / 3.5;
+    color.a += yellow.a / 7.0;
+    half4 green = content.eval(refractedCoord);
+    color.g += green.g / 3.5;
+    color.a += green.a / 7.0;
+    half4 cyan = content.eval(refractedCoord - dispersedCoord * (1.0 / 3.0));
+    color.g += cyan.g / 3.5;
+    color.b += cyan.b / 3.0;
+    color.a += cyan.a / 7.0;
+    half4 blue = content.eval(refractedCoord - dispersedCoord * (2.0 / 3.0));
+    color.b += blue.b / 3.0;
+    color.a += blue.a / 7.0;
+    half4 purple = content.eval(refractedCoord - dispersedCoord);
+    color.r += purple.r / 7.0;
+    color.b += purple.b / 3.0;
+    color.a += purple.a / 7.0;
+    return color;
+}
+"""
+
+        /** Kyant0's default highlight: a thin rim lit from 45 degrees, added on top (BlendMode.PLUS). */
+        internal const val HIGHLIGHT = """
+uniform float2 size;
+uniform float4 cornerRadii;
+layout(color) uniform half4 color;
+uniform float angle;
+uniform float falloff;
+""" + SDF + """
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = coord - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    float2 normal = float2(cos(angle), sin(angle));
+    float d = dot(grad, normal);
+    float intensity = pow(abs(d), falloff);
+    return color * intensity;
+}
+"""
+    }
+}
+
+/**
+ * Edge effects for lists behind glass. On Android 12+ the overscroll "stretch" is applied to
+ * whichever display list is being recorded when the list draws; while a glass view records the
+ * list for its backdrop that is the glass's own node, which then stays stretched (the backdrop
+ * slid down after the list hit the top). This skips the edge effect during that recording; the
+ * real list still stretches as usual.
+ */
+object GlassEdgeEffectFactory : androidx.recyclerview.widget.RecyclerView.EdgeEffectFactory() {
+    override fun createEdgeEffect(view: androidx.recyclerview.widget.RecyclerView, direction: Int): android.widget.EdgeEffect =
+        object : android.widget.EdgeEffect(view.context) {
+            override fun draw(canvas: Canvas): Boolean = if (GlassPainter.capturing) false else super.draw(canvas)
+        }
+
+    /** Installs the factory on [root] and every list inside it (once each). */
+    fun guard(root: View?) {
+        when (root) {
+            is androidx.recyclerview.widget.RecyclerView -> if (root.edgeEffectFactory !== this) root.edgeEffectFactory = this
+            else -> {}
+        }
+        if (root is android.view.ViewGroup) for (k in 0 until root.childCount) guard(root.getChildAt(k))
     }
 }
 

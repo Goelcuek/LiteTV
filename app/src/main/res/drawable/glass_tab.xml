@@ -2,7 +2,7 @@
 <!-- Floating tab bar: the selected tab is lifted out of the bar as a lighter pill -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_activated="true">
-        <shape><solid android:color="#2EFFFFFF" /><corners android:radius="27dp" /></shape>
+        <shape><solid android:color="#24FFFFFF" /><corners android:radius="27dp" /></shape>
     </item>
     <item android:state_pressed="true">
         <shape><solid android:color="#1AFFFFFF" /><corners android:radius="27dp" /></shape>
