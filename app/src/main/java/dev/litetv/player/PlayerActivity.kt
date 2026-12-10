@@ -310,7 +310,7 @@ open class PlayerActivity : ComponentActivity() {
 
     private fun createPlayer(): ExoPlayer {
         player?.let { return it }
-        val trackSelector = DefaultTrackSelector(this).apply {
+        val trackSelector = DefaultTrackSelector(applicationContext).apply {
             parameters = buildUponParameters()
                 .applyQuality()
                 .setExceedRendererCapabilitiesIfNecessary(false)
@@ -322,9 +322,9 @@ open class PlayerActivity : ComponentActivity() {
             .setTargetBufferBytes(28 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
-        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        val renderers = DefaultRenderersFactory(applicationContext).setEnableDecoderFallback(true)
 
-        val p = ExoPlayer.Builder(this, renderers)
+        val p = ExoPlayer.Builder(applicationContext, renderers)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(Store.seekStep * 1000L)
@@ -1112,35 +1112,24 @@ open class PlayerActivity : ComponentActivity() {
     private var blackout: View? = null
     private var session: androidx.media3.session.MediaSession? = null
 
-    /** TV: the system's picture-in-picture (bottom-right video while you browse). */
-    private fun canMini() = dev.litetv.ui.Device.isTv(this) &&
-        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    /** TV: keep watching in a small box while browsing LiteTV (see [MiniHost]). */
+    private fun canMini() = dev.litetv.ui.Device.isTv(this)
 
     private fun enterMini() {
-        if (!canMini() || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
-        val alone = isTaskRoot // opened from a link: there's no LiteTV page behind it
-        val params = android.app.PictureInPictureParams.Builder()
-            .setAspectRatio(android.util.Rational(16, 9)).build()
-        val ok = runCatching { enterPictureInPictureMode(params) }.getOrDefault(false)
-        if (!ok) { toast("This TV doesn't support a mini player"); return }
+        val p = player ?: return
+        val v = video ?: return
+        saveProgress()
+        // Hand the playing player over without stopping it.
+        handler.removeCallbacks(sponsorTick)
+        cancelCountdown()
+        playerView.player = null
+        p.removeListener(listener)
+        session?.release(); session = null
+        player = null
+        MiniHost.start(p, v.toCard(p.currentPosition), this)
+        val alone = isTaskRoot // opened from a link: there's no LiteTV screen behind it
         if (alone) startActivity(Intent(this, dev.litetv.ui.MainActivity::class.java))
-    }
-
-    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: android.content.res.Configuration) {
-        super.onPictureInPictureModeChanged(inPip, newConfig)
-        if (inPip) {
-            if (commentsPanel.visibility == View.VISIBLE) closeComments()
-            if (recsPanel.visibility == View.VISIBLE) closeRecs(showControls = false)
-            hideUpNext()
-            playerView.hideController()
-            playerView.useController = false
-            topBar.visibility = View.GONE
-        } else {
-            playerView.useController = true
-            // Closed from the mini player's own menu (not expanded): stop playing.
-            if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) finish()
-        }
+        finish()
     }
 
     /** TV "Screen off": the picture goes black (sound keeps playing) until any button is pressed. */

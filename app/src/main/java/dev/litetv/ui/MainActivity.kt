@@ -156,6 +156,14 @@ class MainActivity : ComponentActivity() {
             if (phone) { show(Section.HOME); list.scrollToPosition(0) } else setNavExpanded(!navExpanded)
         }
         findViewById<View>(R.id.nav_search).setOnClickListener { startActivity(Intent(this, SearchActivity::class.java)) }
+        // TV mini player: "Now playing" brings the full player back.
+        findViewById<View>(R.id.nav_now)?.let { now ->
+            now.setOnClickListener { dev.litetv.player.MiniHost.expand(this) }
+            val update = { now.visibility = if (dev.litetv.player.MiniHost.active) View.VISIBLE else View.GONE }
+            dev.litetv.player.MiniHost.listeners += update
+            nowListener = update
+            update()
+        }
         findViewById<View>(R.id.nav_settings).setOnClickListener {
             // Kids profiles need the PIN for settings.
             val open = { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -189,6 +197,13 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && Profiles.all().size > 1 && !Store.kids) {
             ProfileUi.pick(this) { recreate() }
         }
+    }
+
+    private var nowListener: (() -> Unit)? = null
+
+    override fun onDestroy() {
+        nowListener?.let { dev.litetv.player.MiniHost.listeners -= it }
+        super.onDestroy()
     }
 
     override fun onResume() {

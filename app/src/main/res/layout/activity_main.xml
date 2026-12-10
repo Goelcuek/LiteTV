@@ -66,6 +66,7 @@
             android:textSize="22sp"
             android:textStyle="bold" />
 
+        <TextView android:id="@+id/nav_now" style="@style/NavItem" android:drawableStart="@drawable/ic_cat_playback" android:text="Now playing" android:visibility="gone" />
         <TextView android:id="@+id/nav_search" style="@style/NavItem" android:drawableStart="@drawable/ic_search" android:text="Search" />
         <TextView android:id="@+id/nav_home" style="@style/NavItem" android:drawableStart="@drawable/ic_home" android:text="Home" />
         <TextView android:id="@+id/nav_music" style="@style/NavItem" android:drawableStart="@drawable/ic_music" android:text="Music" />

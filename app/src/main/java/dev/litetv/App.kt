@@ -52,6 +52,7 @@ class App : Application(), ImageLoaderFactory {
         }
         val locale = Locale.getDefault()
         val country = locale.country.ifEmpty { "US" }
+        dev.litetv.player.MiniHost.init(this)
         NewPipe.init(
             HttpDownloader(Http.client),
             Localization.fromLocale(locale),
