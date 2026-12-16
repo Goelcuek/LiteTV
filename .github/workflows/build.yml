@@ -69,7 +69,7 @@ jobs:
         continue-on-error: true
         env:
           LIVE_YT: "1"
-        run: ./gradlew --no-daemon testDebugUnitTest --tests 'dev.litetv.LiveYoutubeTest' -i 2>&1 | grep -E "TV client|TV stream|Sign-in|NewPipe:|LiveYoutubeTest >|FAILED|Exception" | head -60
+        run: ./gradlew --no-daemon testDebugUnitTest --tests 'dev.litetv.LiveYoutubeTest' -i 2>&1 | grep -E "Kids|TV client|TV stream|Sign-in|NewPipe:|LiveYoutubeTest >|FAILED|Exception" | head -120
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -52,4 +52,53 @@ class LiveYoutubeTest {
         }.fold({ "OK: $it" }, { "${it.javaClass.simpleName}: ${it.message}" })
         println("NewPipe: $msg")
     }
+
+    /** Reads up to [max] bytes the way the player does; returns "HTTP-ish status, KB/s". */
+    private fun pull(url: String, max: Int = 2_000_000): String = runCatching {
+        val ds = dev.litetv.player.YtDataSource.Factory(useRangeParam = false).createDataSource()
+        val t0 = System.nanoTime()
+        ds.open(androidx.media3.datasource.DataSpec.Builder().setUri(url).setPosition(0).setLength(max.toLong()).build())
+        val buf = ByteArray(64 * 1024); var n = 0L
+        val deadline = t0 + 20_000_000_000L
+        while (n < max && System.nanoTime() < deadline) {
+            val r = ds.read(buf, 0, buf.size); if (r < 0) break; n += r
+        }
+        ds.close()
+        val sec = (System.nanoTime() - t0) / 1e9
+        "read ${n / 1024} KB in ${"%.1f".format(sec)} s = ${(n / 1024 / sec).toInt()} KB/s"
+    }.getOrElse { "FAILED ${it.javaClass.simpleName}: ${it.message}" }
+
+    @Test fun kidsVideos() {
+        val yt = org.schabi.newpipe.extractor.ServiceList.YouTube
+        val ids = linkedSetOf<String>()
+        for (q in listOf("cocomelon nursery rhymes", "kids songs baby shark", "peppa pig full episodes")) {
+            runCatching {
+                val s = org.schabi.newpipe.extractor.search.SearchInfo.getInfo(yt, yt.searchQHFactory.fromQuery(q))
+                s.relatedItems.filterIsInstance<org.schabi.newpipe.extractor.stream.StreamInfoItem>()
+                    .take(2).forEach { ids += yt.streamLHFactory.getId(it.url) }
+            }.onFailure { println("Kids: search '$q' failed: ${it.message}") }
+        }
+        println("Kids: testing ${ids.size} videos")
+        for (id in ids.take(5)) {
+            val url = "https://www.youtube.com/watch?v=$id"
+            val np = runCatching { org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(yt, url) }
+            np.onSuccess { info ->
+                val v = info.videoOnlyStreams.firstOrNull { it.height in 1..1080 }
+                val m = info.videoStreams.firstOrNull()
+                println("Kids $id: NewPipe OK, videoOnly=${info.videoOnlyStreams.size} muxed=${info.videoStreams.size}" +
+                    " best=${info.videoOnlyStreams.maxOfOrNull { it.height }}p")
+                if (v != null) println("Kids $id: NewPipe ${v.height}p video ${pull(v.content)}")
+                if (m != null) println("Kids $id: NewPipe muxed ${pull(m.content)}")
+            }.onFailure { e ->
+                println("Kids $id: NewPipe ${e.javaClass.simpleName}: ${e.message?.take(120)}")
+                runCatching { dev.litetv.net.KidsFallback.fetch(id) }.fold({ r ->
+                    val f = r.muxed.firstOrNull()
+                    println("Kids $id: Android client muxed=${r.muxed.size} ${f?.height}p n=${f?.url?.substringAfter("&n=", "")?.substringBefore("&")}")
+                    if (f != null) println("Kids $id: Android client stream ${pull(f.url)}")
+                }, { println("Kids $id: Android client FAILED ${it.javaClass.simpleName}: ${it.message?.take(160)}") })
+                runCatching { TvClient.fetch(id) }.fold({ r -> println("Kids $id: TV client video=${r.videoOnly.size}") },
+                    { println("Kids $id: TV client FAILED ${it.message?.take(160)}") })
+            }
+        }
+    }
 }
