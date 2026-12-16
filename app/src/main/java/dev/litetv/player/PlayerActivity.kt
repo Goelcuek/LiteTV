@@ -138,6 +138,18 @@ open class PlayerActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         errorBox = findViewById(R.id.error_box)
         errorText = findViewById(R.id.error)
+        if (dev.litetv.ui.Device.isPhone(this)) {
+            // The upright video area is short: keep the message compact so the buttons below it
+            // aren't squeezed to nothing (they used to show as empty slivers).
+            errorText.textSize = 14f
+            errorText.maxLines = 4
+            errorText.ellipsize = android.text.TextUtils.TruncateAt.END
+            val pad = (12 * resources.displayMetrics.density).toInt()
+            findViewById<View>(R.id.error_box).setPadding(pad, pad, pad, pad)
+            (findViewById<View>(R.id.btn_retry).parent as View).layoutParams =
+                ((findViewById<View>(R.id.btn_retry).parent as View).layoutParams as android.widget.LinearLayout.LayoutParams)
+                    .apply { topMargin = pad }
+        }
         topBar = findViewById(R.id.top_bar)
         titleText = findViewById(R.id.title)
         audioBtn = findViewById(R.id.btn_audio)
