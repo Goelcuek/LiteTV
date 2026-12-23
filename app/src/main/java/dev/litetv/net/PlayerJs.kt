@@ -84,7 +84,7 @@ object PlayerJs {
         playerCode?.let { (u, c) -> if (u == url) return c }
         val f = cacheFile(url)
         val c = if (f.exists() && f.length() > 100_000) f.readText() else get(url).also { js ->
-            File(App.instance.cacheDir).listFiles { x -> x.name.startsWith("player_") }?.forEach { it.delete() }
+            App.instance.cacheDir.listFiles { x -> x.name.startsWith("player_") }?.forEach { it.delete() }
             runCatching { f.writeText(js) }
         }
         playerCode = url to c
