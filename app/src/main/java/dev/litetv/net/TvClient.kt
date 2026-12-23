@@ -225,6 +225,17 @@ object TvClient {
             if (it.muxed.isEmpty() && it.hlsUrl == null && (it.videoOnly.isEmpty() || it.audioOnly.isEmpty()))
                 throw IOException("TV client found no playable formats (${all.size} streams, sts=$sts, " +
                     "solved s=${sigMap.size} n=${nMap.size}${solveErr?.let { ", solver: " + it.message } ?: ""})")
+            checkPlays(it)
         }
     }
+
+    /** YouTube sometimes hands out links and then refuses them; find out now, while there's another way to try. */
+    private fun checkPlays(r: KidsFallback.Result) {
+        val url = (r.videoOnly.firstOrNull() ?: r.muxed.firstOrNull())?.url ?: return
+        val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Range", "bytes=0-1").build()
+        val code = Http.client.newCall(req).execute().use { it.code }
+        if (code == 403) throw IOException("$REFUSED (HTTP $code)")
+    }
+
+    const val REFUSED = "YouTube refused to send this video's stream"
 }

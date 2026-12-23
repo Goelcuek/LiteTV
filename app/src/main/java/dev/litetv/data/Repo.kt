@@ -185,7 +185,7 @@ object Repo {
     /** Human-readable reason for a failure, shown in the player and on the details page. */
     fun friendlyError(e: Throwable): String = when (e) {
         is FallbackFailed -> when {
-            e.tv.message?.contains("LOGIN_REQUIRED") == true && !dev.litetv.net.TvAuth.signedIn ->
+            (e.tv.message.orEmpty().let { "LOGIN_REQUIRED" in it || dev.litetv.net.TvClient.REFUSED in it }) && !dev.litetv.net.TvAuth.signedIn ->
                 "YouTube wants you to sign in before it plays this video (common for 'made for kids' videos).\n\n" +
                     "Go to Settings → Account → Sign in, then try again."
             else -> friendlyError(e.first).substringBefore("\n\n") + "\n\n" + e.tv.message.orEmpty()
