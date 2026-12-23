@@ -169,4 +169,11 @@ abstract class ScreensSmokeBase {
 class PhoneScreensTest : ScreensSmokeBase()
 
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-class TvScreensTest : ScreensSmokeBase()
+class TvScreensTest : ScreensSmokeBase() {
+    /** The "television" qualifier alone doesn't make LiteTV see a TV. */
+    @org.junit.Before fun beTv() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        shadowOf(ctx.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
+        org.junit.Assert.assertTrue(dev.litetv.ui.Device.isTv(ctx))
+    }
+}

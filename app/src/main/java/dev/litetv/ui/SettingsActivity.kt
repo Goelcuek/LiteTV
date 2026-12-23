@@ -197,7 +197,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun show(i: Int) {
         current = i
-        for (k in 0 until categories.childCount) categories.getChildAt(k).isActivated = k == i
+        for (k in 0 until categories.childCount) categories.getChildAt(k).isActivated = k == i && !narrow
         val s = sections[i]
         sectionTitle.text = s.title
         sectionDesc.text = s.desc

@@ -79,6 +79,19 @@ object GlassUi {
                 if (atTop) list.scrollToPosition(0)
             }
         }
+        // Glass: the header is clear at the top of the page and darkens as videos slide under it.
+        val headerBg = if (on) header.background?.mutate() else null
+        fun darken() {
+            val level = (list.computeVerticalScrollOffset() / (48 * d)).coerceIn(0f, 1f)
+            headerBg?.alpha = (255 * level).toInt()
+            header.glass.scrimLevel = level
+        }
+        if (on) {
+            darken()
+            list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = darken()
+            })
+        }
         if (phone) header.isClickable = true // touches on the header must not reach a video under it
         if (!on || !phone || !GlassPainter.SUPPORTED) return
         header.background = null

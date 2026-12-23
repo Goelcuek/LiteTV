@@ -69,6 +69,9 @@ class GlassPainter(private val host: View) {
         set(v) { if (field != v) { field = v; fadeFor = 0; host.invalidate() } }
     /** [fadeOut]: keep the scrim even down to [fadeStart], so text on the header stays readable. */
     var scrim = 0
+    /** 0..1, how much of [scrim] shows (headers darken once something scrolls under them). */
+    var scrimLevel = 1f
+        set(v) { if (field != v) { field = v; host.invalidate() } }
 
     private val maskPaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private val scrimPaint = Paint()
@@ -158,6 +161,7 @@ class GlassPainter(private val host: View) {
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), maskPaint)
                 c.restoreToCount(save)
             }
+            scrimPaint.alpha = (255 * scrimLevel).toInt()
             c.drawRect(0f, 0f, w.toFloat(), if (scrim != 0) h.toFloat() else h * 0.7f, scrimPaint)
             return
         }

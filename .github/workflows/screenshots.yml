@@ -31,6 +31,6 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest --tests '*ShotsTest' > shots.log 2>&1 || true
           grep -E "^e: |SHOT |ShotsTest >|Exception|at dev.litetv" shots.log | head -60 || true
-          tail -25 shots.log
+          tail -5 shots.log; sed "s/^/SHOT /" app/build/shots/log.txt || true
           for f in app/build/shots/*.jpg; do echo "SHOTBEGIN $(basename $f)"; base64 -w 3000 "$f" | sed 's/^/SHOTDATA /'; done
 

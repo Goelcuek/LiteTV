@@ -62,6 +62,7 @@ abstract class ShotsBase(private val device: String) {
     @Before fun setUp() {
         assumeTrue(System.getenv("SHOTS") == "1")
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        if (device == "tv") shadowOf(ctx.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         Coil.setImageLoader(ImageLoader.Builder(ctx).components {
             add(coil.intercept.Interceptor { chain ->
                 val h = Math.abs(chain.request.data.toString().hashCode())
@@ -77,6 +78,8 @@ abstract class ShotsBase(private val device: String) {
         }.build())
     }
 
+    private fun log(s: String) = java.io.File("build/shots").run { mkdirs(); java.io.File(this, "log.txt").appendText(s + "\n") }
+
     private fun shot(a: Activity, name: String) {
         idle()
         val v = a.window.decorView
@@ -87,13 +90,13 @@ abstract class ShotsBase(private val device: String) {
         val ok = runCatching {
             PixelCopy.request(a.window, bmp, { done.countDown() }, Handler(t.looper))
             shadowOf(t.looper).idle(); done.await(10, TimeUnit.SECONDS)
-        }.onFailure { println("SHOT $name: $it") }.getOrDefault(false)
+        }.onFailure { log("$name: " + it.stackTraceToString().take(900)) }.getOrDefault(false)
         if (!ok) { how = "software"; v.draw(Canvas(bmp)) }
         val w = if (device == "phone") 480 else 960
         val out = Bitmap.createScaledBitmap(bmp, w, bmp.height * w / bmp.width, true)
         val dir = java.io.File("build/shots").apply { mkdirs() }
         java.io.File(dir, "$device-$name.jpg").outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 78, it) }
-        println("SHOT $device-$name ${v.width}x${v.height} $how")
+        log("$device-$name ${v.width}x${v.height} $how")
     }
 
     private fun fill(a: Activity) {

@@ -72,7 +72,10 @@ object Updater {
     private fun offer(a: Activity, r: Release) {
         dev.litetv.ui.GlassAlert.Builder(a)
             .setTitle("Update available: ${r.version}")
-            .setMessage("You have ${BuildConfig.VERSION_NAME}.\n\n" + r.notes.take(600))
+            .setMessage("You have ${BuildConfig.VERSION_NAME}." +
+                // GitHub's generated notes are often just a link to a list of changes; not worth showing.
+                r.notes.lines().filterNot { "Full Changelog" in it }.joinToString("\n").trim().take(600)
+                    .let { if (it.isEmpty()) "" else "\n\n$it" })
             .setPositiveButton("Download & install") { _, _ -> download(a, r) }
             .setNegativeButton("Later", null)
             .show()
