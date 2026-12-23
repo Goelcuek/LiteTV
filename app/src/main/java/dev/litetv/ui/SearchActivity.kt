@@ -88,6 +88,18 @@ class SearchActivity : ComponentActivity() {
         loading = findViewById(R.id.loading)
         message = findViewById(R.id.message)
 
+        filtersBtn = findViewById(R.id.filters)
+        if (Device.isNarrow(this)) {
+            // Narrow screens: a round button instead of the word "Filters", so the search box keeps its room.
+            filtersBtn.contentDescription = "Filters"
+            filtersBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_tune, 0, 0, 0)
+            filtersBtn.compoundDrawablePadding = 0
+            input.textSize = 17f
+            updateFiltersLabel()
+        }
+        GlassUi.page(this, findViewById(R.id.page), findViewById(R.id.header), list,
+            listOf(input, findViewById(R.id.back), findViewById(R.id.mic), filtersBtn))
+
         list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 40))
         list.itemAnimator = null
         list.adapter = adapter
@@ -98,7 +110,6 @@ class SearchActivity : ComponentActivity() {
         showRecent()
 
         findViewById<View>(R.id.mic).setOnClickListener { startVoice() }
-        filtersBtn = findViewById(R.id.filters)
         filtersBtn.setOnClickListener { showFilters() }
 
         input.setOnEditorActionListener { _, actionId, event ->
@@ -194,7 +205,7 @@ class SearchActivity : ComponentActivity() {
 
     private fun updateFiltersLabel() {
         val n = listOf(type, date, length, sort).count { it != 0 }
-        filtersBtn.text = if (n == 0) "Filters" else "Filters ($n)"
+        filtersBtn.text = if (Device.isNarrow(this)) (if (n == 0) "" else " $n") else if (n == 0) "Filters" else "Filters ($n)"
         filtersBtn.isActivated = n > 0
     }
 

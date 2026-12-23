@@ -60,6 +60,13 @@ class DetailsActivity : ComponentActivity() {
         relatedLabel = findViewById(R.id.related_label)
 
         title.text = intent.getStringExtra(EXTRA_TITLE) ?: ""
+        if (GlassUi.on) findViewById<View>(R.id.thumb_frame).apply {
+            val r = 18 * resources.displayMetrics.density
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, r)
+            }
+            clipToOutline = true
+        }
 
         if (Device.isNarrow(this)) {
             // Phone held upright: picture on top, text below.
@@ -140,6 +147,7 @@ class DetailsActivity : ComponentActivity() {
                 Store.addRelated(v.title, v.related)
                 title.text = v.title
                 thumb.load(v.bigThumb ?: v.thumb)
+                findViewById<AmbientView>(R.id.ambient).show(v.thumb ?: v.bigThumb)
                 channel.text = listOfNotNull(
                     v.uploader.ifBlank { null },
                     v.uploaderSubs.takeIf { it >= 0 }?.let { Fmt.count(it) + " subscribers" },

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating panel over the video where live blur isn't available: smoked glass with a lit rim -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="#D9131316" /><corners android:radius="28dp" /></shape></item>
+    <item><shape><gradient android:angle="270" android:startColor="#29FFFFFF" android:endColor="#05FFFFFF" /><stroke android:width="1dp" android:color="#40FFFFFF" /><corners android:radius="28dp" /></shape></item>
+</layer-list>

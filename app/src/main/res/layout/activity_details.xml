@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<dev.litetv.ui.AmbientView
+    android:id="@+id/ambient"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
+
+<ScrollView
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
@@ -19,6 +28,7 @@
             android:orientation="horizontal">
 
             <FrameLayout
+                android:id="@+id/thumb_frame"
                 android:layout_width="400dp"
                 android:layout_height="225dp"
                 android:background="@color/surface">
@@ -132,3 +142,4 @@
             android:clipToPadding="false" />
     </LinearLayout>
 </ScrollView>
+</FrameLayout>

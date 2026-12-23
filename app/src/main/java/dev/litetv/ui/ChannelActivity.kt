@@ -52,6 +52,16 @@ class ChannelActivity : ComponentActivity() {
         subscribe = findViewById(R.id.subscribe)
         tabsBox = findViewById(R.id.tabs)
 
+        GlassUi.page(this, findViewById(R.id.page), findViewById(R.id.header), list, listOf(findViewById(R.id.back)))
+        avatar.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, o: android.graphics.Outline) = o.setOval(0, 0, v.width, v.height)
+        }
+        avatar.clipToOutline = true
+        if (Device.isNarrow(this)) {
+            avatar.layoutParams = avatar.layoutParams.apply { width = (44 * resources.displayMetrics.density).toInt(); height = width }
+            name.textSize = 18f
+        }
+
         val url = intent.getStringExtra(EXTRA_URL) ?: run { finish(); return }
         val title = intent.getStringExtra(EXTRA_NAME) ?: ""
         channel = Card(Card.CHANNEL, url, title, subtitle = "Channel", channelUrl = url, channelName = title)
@@ -95,6 +105,7 @@ class ChannelActivity : ComponentActivity() {
         if (h.subscriberCount >= 0) subs.text = Fmt.count(h.subscriberCount) + " subscribers"
         val avatarUrl = h.avatars.pick(88)
         avatar.load(avatarUrl)
+        findViewById<AmbientView>(R.id.ambient).show(avatarUrl)
         channel = channel.copy(
             title = h.name ?: channel.title, channelName = h.name, thumb = avatarUrl,
             subtitle = subs.text.toString().ifEmpty { "Channel" }

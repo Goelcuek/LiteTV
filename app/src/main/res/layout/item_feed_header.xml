@@ -26,7 +26,12 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="See all  ›"
-        android:textColor="@color/accent"
-        android:textSize="14sp"
+        android:background="?attr/ltMoreBg"
+        android:paddingStart="12dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp"
+        android:textColor="?attr/ltMoreText"
+        android:textSize="13sp"
         android:visibility="gone" />
 </LinearLayout>

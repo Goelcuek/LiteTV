@@ -45,6 +45,13 @@
         <item name="ltSwitchTrack">@drawable/switch_track</item>
         <item name="ltRoundButton">@drawable/round_button_classic</item>
         <item name="ltTopIconBg">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="ltHeaderBg">@drawable/page_classic</item>
+        <item name="ltMoreBg">@android:color/transparent</item>
+        <item name="ltMoreText">@color/accent</item>
+        <item name="ltBadge">@drawable/badge</item>
+        <item name="ltSubBg">@drawable/phone_sub_bg</item>
+        <item name="ltPanelUpNext">@drawable/up_next_classic</item>
+        <item name="ltPanelRecs">@drawable/bottom_gradient</item>
     </style>
 
     <!-- Liquid glass: frosted see-through surfaces over a soft colour glow -->
@@ -74,6 +81,13 @@
         <item name="ltSwitchTrack">@drawable/switch_track_ios</item>
         <item name="ltRoundButton">@drawable/round_button_glass</item>
         <item name="ltTopIconBg">@drawable/round_button_glass</item>
+        <item name="ltHeaderBg">@drawable/glass_header</item>
+        <item name="ltMoreBg">@drawable/glass_chip</item>
+        <item name="ltMoreText">@color/text</item>
+        <item name="ltBadge">@drawable/glass_badge</item>
+        <item name="ltSubBg">@drawable/glass_sub</item>
+        <item name="ltPanelUpNext">@drawable/glass_sheet</item>
+        <item name="ltPanelRecs">@drawable/glass_sheet</item>
     </style>
 
     <style name="Theme.LiteTV.Player">
@@ -110,6 +124,13 @@
         <item name="ltSwitchTrack">@drawable/switch_track_ios</item>
         <item name="ltRoundButton">@drawable/round_button_glass</item>
         <item name="ltTopIconBg">@drawable/round_button_glass</item>
+        <item name="ltHeaderBg">@drawable/glass_header</item>
+        <item name="ltMoreBg">@drawable/glass_chip</item>
+        <item name="ltMoreText">@color/text</item>
+        <item name="ltBadge">@drawable/glass_badge</item>
+        <item name="ltSubBg">@drawable/glass_sub</item>
+        <item name="ltPanelUpNext">@drawable/glass_sheet</item>
+        <item name="ltPanelRecs">@drawable/glass_sheet</item>
     </style>
 
     <!-- Phone player action chips -->

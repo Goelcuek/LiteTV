@@ -218,6 +218,13 @@ open class PlayerActivity : ComponentActivity() {
             findViewById(R.id.top_buttons), findViewById(R.id.recs_actions), upNext,
             errorBox, findViewById(R.id.comments_close),
         )
+        dev.litetv.ui.GlassUi.floatOverVideo(findViewById(R.id.up_next), playerView, playerView.videoSurfaceView)
+        dev.litetv.ui.GlassUi.floatOverVideo(findViewById(R.id.recs_panel), playerView, playerView.videoSurfaceView)
+        if (dev.litetv.ui.GlassUi.on) findViewById<View>(R.id.preview_box).apply {
+            setBackgroundResource(R.drawable.glass_sheet)
+            val p = (8 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+        }
         if (dev.litetv.ui.Device.isPhone(this)) {
             phoneUi = PhonePlayerUi(
                 this,

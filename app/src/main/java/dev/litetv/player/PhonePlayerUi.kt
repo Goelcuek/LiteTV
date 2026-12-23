@@ -55,6 +55,7 @@ class PhonePlayerUi(
     private val info: View = LayoutInflater.from(a).inflate(R.layout.player_phone_info, area, false)
     private val list = RecyclerView(a)
     private val cards = CardAdapter({ hooks.play(it) }, { Nav.menu(a, it) })
+    private val ambient = dev.litetv.ui.AmbientView(a)
     private var video: Video? = null
     private var expanded = false
     private var cutoutTop = 0
@@ -76,6 +77,7 @@ class PhonePlayerUi(
         list.setPadding(0, 0, 0, (24 * d).toInt())
         list.adapter = ConcatAdapter(HeaderAdapter(), cards)
         area.background = dev.litetv.ui.Device.themed(a, R.attr.ltPageBg)
+        area.addView(ambient, FrameLayout.LayoutParams(-1, -1))
         area.addView(list, FrameLayout.LayoutParams(-1, -1))
         root.addView(area, root.childCount - 1) // below the audio-only dim layer
 
@@ -166,25 +168,7 @@ class PhonePlayerUi(
         if (dev.litetv.data.Store.theme != 1) return
         if (!(dev.litetv.ui.GlassPainter.SUPPORTED && hooks.videoView() is android.view.TextureView)) return
         for (i in 0 until row.childCount) {
-            val pill = row.getChildAt(i)
-            if (pill is dev.litetv.ui.GlassFrameLayout) continue
-            val lp = row.getChildAt(i).layoutParams
-            row.removeViewAt(i)
-            val g = dev.litetv.ui.GlassFrameLayout(a)
-            g.glass.apply {
-                source = hooks.playerView(); tint = 0x33000000; blurDp = 10f; lensDp = 6f
-                pageColor = 0xFF000000.toInt(); on = true
-            }
-            g.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
-                (v as dev.litetv.ui.GlassFrameLayout).glass.radiusPx = (bottom - top) / 2f
-            }
-            pill.background = null
-            pill.layoutParams = FrameLayout.LayoutParams(-2, -2)
-            // The wrapper follows the pill's visibility (some pills come and go).
-            g.visibility = pill.visibility
-            pill.viewTreeObserver.addOnGlobalLayoutListener { if (g.visibility != pill.visibility) g.visibility = pill.visibility }
-            g.addView(pill)
-            row.addView(g, i, lp)
+            dev.litetv.ui.GlassUi.wrap(row.getChildAt(i), hooks.playerView(), blurDp = 10f, lensDp = 6f)
         }
     }
 
@@ -288,6 +272,7 @@ class PhonePlayerUi(
             maxLines = 3
         }
         v<View>(R.id.pi_comments).visibility = if (Store.kids || x.live) View.GONE else View.VISIBLE
+        ambient.show(x.thumb ?: x.bigThumb)
         updateButtons()
     }
 

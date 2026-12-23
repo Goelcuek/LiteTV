@@ -64,6 +64,12 @@ class GlassPainter(private val host: View) {
      */
     var fadeOut = false
 
+    /** [fadeOut]: how far down (0..1) the blur stays full, and how dark the scrim over it is. */
+    var fadeStart = 0.55f
+        set(v) { if (field != v) { field = v; fadeFor = 0; host.invalidate() } }
+    /** [fadeOut]: keep the scrim even down to [fadeStart], so text on the header stays readable. */
+    var scrim = 0
+
     private val maskPaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     private val scrimPaint = Paint()
     private var fadeFor = 0
@@ -141,9 +147,10 @@ class GlassPainter(private val host: View) {
                 // Fully blurred down to 55%, then fading to the sharp content below.
                 maskPaint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
                     intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
-                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-                scrimPaint.shader = LinearGradient(0f, 0f, 0f, h * 0.7f,
-                    0x73000000, 0x00000000, Shader.TileMode.CLAMP)
+                    floatArrayOf(0f, fadeStart, 1f), Shader.TileMode.CLAMP)
+                scrimPaint.shader = if (scrim != 0) LinearGradient(0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(scrim, scrim, 0x00000000), floatArrayOf(0f, fadeStart, 1f), Shader.TileMode.CLAMP)
+                else LinearGradient(0f, 0f, 0f, h * 0.7f, 0x73000000, 0x00000000, Shader.TileMode.CLAMP)
             }
             if (glassLive) {
                 val save = c.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
@@ -151,7 +158,7 @@ class GlassPainter(private val host: View) {
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), maskPaint)
                 c.restoreToCount(save)
             }
-            c.drawRect(0f, 0f, w.toFloat(), h * 0.7f, scrimPaint)
+            c.drawRect(0f, 0f, w.toFloat(), if (scrim != 0) h.toFloat() else h * 0.7f, scrimPaint)
             return
         }
         if (glassLive) drawBackdrop(c, w, h)

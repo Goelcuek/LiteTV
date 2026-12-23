@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Touch feedback on top of a live glass button -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:exitFadeDuration="200">
+    <item android:state_pressed="true"><shape><solid android:color="#33FFFFFF" /><corners android:radius="28dp" /></shape></item>
+    <item android:state_activated="true"><shape><solid android:color="#40FFFFFF" /><corners android:radius="28dp" /></shape></item>
+    <item><shape><solid android:color="#00FFFFFF" /><corners android:radius="28dp" /></shape></item>
+</selector>

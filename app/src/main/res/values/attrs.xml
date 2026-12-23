@@ -23,4 +23,11 @@
     <attr name="ltRoundButton" format="reference" />
     <attr name="ltTopIconBg" format="reference" />
     <attr name="ltCardFg" format="reference" />
+    <attr name="ltHeaderBg" format="reference" />
+    <attr name="ltMoreBg" format="reference" />
+    <attr name="ltMoreText" format="reference|color" />
+    <attr name="ltBadge" format="reference" />
+    <attr name="ltSubBg" format="reference" />
+    <attr name="ltPanelUpNext" format="reference" />
+    <attr name="ltPanelRecs" format="reference" />
 </resources>

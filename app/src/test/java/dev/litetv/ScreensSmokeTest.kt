@@ -30,6 +30,10 @@ abstract class ScreensSmokeBase {
         ActivityScenario.launch(MainActivity::class.java).use { idle(); it.recreate(); idle() }
         ActivityScenario.launch(SearchActivity::class.java).use { idle() }
         ActivityScenario.launch(SettingsActivity::class.java).use { idle() }
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        ActivityScenario.launch<dev.litetv.ui.ChannelActivity>(dev.litetv.ui.ChannelActivity.intent(ctx, "https://www.youtube.com/@test", "Test")).use { idle() }
+        ActivityScenario.launch<dev.litetv.ui.PlaylistActivity>(dev.litetv.ui.PlaylistActivity.intent(ctx, "https://www.youtube.com/playlist?list=PL1", "Test")).use { idle() }
+        ActivityScenario.launch<dev.litetv.ui.DetailsActivity>(dev.litetv.ui.DetailsActivity.intent(ctx, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Test")).use { idle() }
         val play = PlayerActivity.intent(ApplicationProvider.getApplicationContext(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Test")
         ActivityScenario.launch<PlayerActivity>(play).use { idle() }
     }

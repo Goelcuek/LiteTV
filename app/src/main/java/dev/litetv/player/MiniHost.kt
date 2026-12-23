@@ -103,6 +103,12 @@ object MiniHost {
             }
             clipToOutline = true
             elevation = 12 * d
+            if (Store.theme == 1 && android.os.Build.VERSION.SDK_INT >= 23) {
+                // A lit glass rim around the small player.
+                foreground = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 12 * d; setStroke((1.5f * d).toInt(), 0x66FFFFFF)
+                }
+            }
             isFocusable = false
         }
         val pv = PlayerView(a).apply {
@@ -115,7 +121,7 @@ object MiniHost {
             text = "Now playing · menu → Now playing"
             textSize = 11f
             setTextColor(0xCCFFFFFF.toInt())
-            setBackgroundColor(0x99000000.toInt())
+            if (Store.theme == 1) setBackgroundResource(dev.litetv.R.drawable.glass_badge) else setBackgroundColor(0x99000000.toInt())
             val pd = (6 * d).toInt()
             setPadding(pd, pd / 2, pd, pd / 2)
         }

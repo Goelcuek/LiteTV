@@ -300,6 +300,8 @@ class MainActivity : ComponentActivity() {
                     top.layoutParams = top.layoutParams.apply { height = status + (84 * d).toInt() }
                     list.setPadding(list.paddingLeft, baseTop + status, list.paddingRight, list.paddingBottom)
                 }
+                // The round buttons are beads of glass over the feed too.
+                for (id in listOf(R.id.nav_search, R.id.nav_settings)) GlassUi.wrap(findViewById(id), list, tint = 0x24FFFFFF)
                 bar.background = null
                 // BitChord's tab bar: 8dp blur, 24dp lens with depth and colour dispersion, #121212 at 40%.
                 bar.glass.apply { source = list; tint = 0x66121212; blurDp = 8f; lensDp = 24f; dispersion = 1f; pageColor = 0xFF000000.toInt(); on = true }

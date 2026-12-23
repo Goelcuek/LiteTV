@@ -7,6 +7,7 @@
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
+    android:stateListAnimator="@animator/press_scale"
     android:paddingStart="8dp"
     android:paddingTop="6dp"
     android:paddingEnd="8dp"

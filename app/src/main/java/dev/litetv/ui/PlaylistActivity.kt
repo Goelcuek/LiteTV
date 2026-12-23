@@ -47,6 +47,9 @@ class PlaylistActivity : ComponentActivity() {
         name = findViewById(R.id.name)
         info = findViewById(R.id.info)
 
+        GlassUi.page(this, findViewById(R.id.page), findViewById(R.id.header), list, listOf(findViewById(R.id.back)))
+        if (Device.isNarrow(this)) name.textSize = 19f
+
         val url = intent.getStringExtra(EXTRA_URL) ?: run { finish(); return }
         name.text = intent.getStringExtra(EXTRA_NAME) ?: ""
 
@@ -80,6 +83,7 @@ class PlaylistActivity : ComponentActivity() {
                     ).joinToString(" • ")
                 }
                 adapter.submit(items)
+                glow(items)
                 findViewById<View>(R.id.play_all).requestFocus()
             }.onFailure { info.text = "Couldn't load playlist: ${it.message}" }
         }
@@ -91,7 +95,10 @@ class PlaylistActivity : ComponentActivity() {
         info.text = if (items.isEmpty()) "Empty. Long-press any video and choose \"Add to playlist…\"."
         else "${items.size} videos • on this TV"
         adapter.submit(items)
+        glow(items)
     }
+
+    private fun glow(items: List<Card>) = findViewById<AmbientView>(R.id.ambient).show(items.firstOrNull()?.thumb)
 
     private fun playFrom(c: Card) {
         val videos = adapter.items.filter { it.type == Card.VIDEO }

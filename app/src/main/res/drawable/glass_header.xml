@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Header the page scrolls under where live blur isn't available -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="270" android:startColor="#F5000000" android:centerColor="#EB000000" android:centerY="0.85" android:endColor="#00000000" /></shape>

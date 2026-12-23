@@ -56,6 +56,7 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { t ->
+            t.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             t.testLogging {
                 events("failed", "passed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

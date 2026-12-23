@@ -174,7 +174,7 @@ class CardAdapter(
 
         private fun badge(bg: Int, text: String) {
             badge.text = text
-            badge.setBackgroundResource(bg)
+            if (bg == R.drawable.badge) badge.background = Device.themed(badge.context, R.attr.ltBadge) else badge.setBackgroundResource(bg)
             badge.visibility = View.VISIBLE
         }
     }
