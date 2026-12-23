@@ -7,5 +7,6 @@
         </layer-list>
     </item>
     <item android:state_pressed="true"><shape><solid android:color="#26FFFFFF" /><corners android:radius="24dp" /></shape></item>
+    <item android:state_activated="true"><shape><gradient android:angle="270" android:startColor="#2EFFFFFF" android:endColor="#1AFFFFFF" /><stroke android:width="0.7dp" android:color="#33FFFFFF" /><corners android:radius="24dp" /></shape></item>
     <item><shape><solid android:color="@android:color/transparent" /></shape></item>
 </selector>

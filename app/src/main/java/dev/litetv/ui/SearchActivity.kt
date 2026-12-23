@@ -97,6 +97,7 @@ class SearchActivity : ComponentActivity() {
             input.textSize = 17f
             updateFiltersLabel()
         }
+        if (GlassUi.on) input.setHintTextColor(0xB3FFFFFF.toInt())
         GlassUi.page(this, findViewById(R.id.page), findViewById(R.id.header), list,
             listOf<View>(input, findViewById(R.id.back), findViewById(R.id.mic), filtersBtn))
 

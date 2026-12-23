@@ -99,7 +99,7 @@ object GlassUi {
             source = page; tint = 0; blurDp = 22f; lensDp = 0f; rim = false; fadeOut = true
             scrim = 0x80000000.toInt(); pageColor = 0xFF000000.toInt(); on = true
         }
-        buttons.forEach { wrap(it, page, tint = 0x2EFFFFFF) }
+        buttons.forEach { wrap(it, page, tint = 0x73141418) }
         @Suppress("DEPRECATION")
         a.window.statusBarColor = android.graphics.Color.TRANSPARENT
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(a.window, false)
