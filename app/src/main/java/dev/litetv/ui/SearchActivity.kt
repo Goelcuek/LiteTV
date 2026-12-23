@@ -98,7 +98,7 @@ class SearchActivity : ComponentActivity() {
             updateFiltersLabel()
         }
         GlassUi.page(this, findViewById(R.id.page), findViewById(R.id.header), list,
-            listOf(input, findViewById(R.id.back), findViewById(R.id.mic), filtersBtn))
+            listOf<View>(input, findViewById(R.id.back), findViewById(R.id.mic), filtersBtn))
 
         list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 40))
         list.itemAnimator = null

@@ -64,16 +64,6 @@ jobs:
           done
           exit 1
 
-      # Test branches: draw the main screens and print them (base64) into the log, to look at the design.
-      - name: Screenshots
-        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
-        continue-on-error: true
-        env:
-          SHOTS: "1"
-        run: |
-          ./gradlew --no-daemon testDebugUnitTest --tests 'dev.litetv.*ShotsTest' -i 2>&1 | grep -E "SHOT |ShotsTest >|Exception|at dev.litetv" | head -80 || true
-          for f in app/build/shots/*.jpg; do echo "SHOTBEGIN $(basename $f)"; base64 -w 3000 "$f" | sed 's/^/SHOTDATA /'; done
-
       # Live check against real YouTube (TV-client playback, sign-in code). Informational only.
       - name: Live YouTube check
         continue-on-error: true
