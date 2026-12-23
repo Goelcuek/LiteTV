@@ -29,6 +29,8 @@ jobs:
           SHOTS: "1"
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest --tests 'dev.litetv.*ShotsTest' -i 2>&1 | grep -E "SHOT |ShotsTest >|Exception|at dev.litetv" | head -80 || true
+          ./gradlew --no-daemon testDebugUnitTest --tests '*ShotsTest' > shots.log 2>&1 || true
+          grep -E "^e: |SHOT |ShotsTest >|Exception|at dev.litetv" shots.log | head -60 || true
+          tail -25 shots.log
           for f in app/build/shots/*.jpg; do echo "SHOTBEGIN $(basename $f)"; base64 -w 3000 "$f" | sed 's/^/SHOTDATA /'; done
 
