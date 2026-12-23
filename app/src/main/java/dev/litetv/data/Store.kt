@@ -74,7 +74,7 @@ object Store {
     fun removeHistory(url: String) = writeList("history", readList("history").filterNot { it.url == url })
 
     fun clearHistory() {
-        prefs.edit().remove("history").remove("pool").remove("watched").apply()
+        prefs.edit().remove("history").remove("pool").remove("recs").remove("shown").remove("watched").apply()
         watchedCache = null
     }
 
@@ -186,6 +186,26 @@ object Store {
     }
 
     fun relatedPool(): List<Card> = readList("pool")
+
+    /** Recommendations found by searching, kept so the next visit to Home starts with them. */
+    fun searchRecs(): List<Card> = readList("recs")
+
+    fun addSearchRecs(cards: List<Card>) =
+        writeList("recs", (cards + readList("recs")).distinctBy { it.url }.take(150))
+
+    /** How often each recommendation was already shown at the top of Home. */
+    fun shownCounts(): Map<String, Int> = getJson("shown").let { o -> o.keys().asSequence().associateWith { o.optInt(it) } }
+
+    fun setShownCounts(m: Map<String, Int>) =
+        putJson("shown", JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, v) } })
+
+    // ---- Last subscriptions feed, shown at once while a new one loads ----
+    fun savedFeed(key: Int): List<Card> = if (prefs.getInt("feed_key", 0) == key) readList("feed") else emptyList()
+
+    fun saveFeed(key: Int, cards: List<Card>) {
+        writeList("feed", cards)
+        prefs.edit().putInt("feed_key", key).apply()
+    }
 
     // ---- Recent searches ----
     fun recentSearches(): List<String> {

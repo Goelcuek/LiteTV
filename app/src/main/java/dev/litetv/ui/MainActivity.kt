@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import dev.litetv.BuildConfig
 import dev.litetv.R
 import dev.litetv.data.Card
@@ -29,8 +30,10 @@ import dev.litetv.net.Updater
 import dev.litetv.tv.TvHome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
 
@@ -38,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var list: RecyclerView
     private lateinit var loading: ProgressBar
+    private var swipe: SwipeRefreshLayout? = null
     private lateinit var message: TextView
     private lateinit var nav: ViewGroup
     private lateinit var navViews: Map<Section, View>
@@ -47,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
     private fun makeRows(onLong: (Card) -> Unit, seeAll: (String, Boolean) -> Boolean = { _, _ -> false }): RowsAdapter =
         if (phone) FeedAdapter({ Nav.open(this, it) }, onLong,
-            perRowFor = { if (it == ROW_FOR_YOU) 60 else 8 }, seeAll = seeAll)
+            perRowFor = { if (it == ROW_FOR_YOU) 90 else 8 }, seeAll = seeAll)
         else RowAdapter(onClick = { Nav.open(this, it) }, onLongClick = onLong, onPlay = { Nav.play(this, it) })
 
     private val rowAdapter by lazy {
@@ -138,6 +142,13 @@ class MainActivity : ComponentActivity() {
             list.setItemViewCacheSize(12)
             styleWordmark()
         }
+        timesLeft = dev.litetv.App.instance.timesLeft
+        swipe = findViewById<SwipeRefreshLayout?>(R.id.swipe)?.apply {
+            setColorSchemeColors(0xFFFFFFFF.toInt())
+            setProgressBackgroundColorSchemeColor(0xFF2C2C2E.toInt())
+            setOnRefreshListener { pullRefresh() }
+        }
+        placeSwipeSpinner(0)
         setUpGlass()
 
         navViews = listOf(
@@ -153,7 +164,7 @@ class MainActivity : ComponentActivity() {
         navViews.forEach { (s, v) -> v.setOnClickListener { show(s); focusContent(); if (v.isInTouchMode) setNavExpanded(false) } }
         // Touch screens: tap the logo to show the menu's labels (phones: back to Home).
         findViewById<View>(R.id.nav_logo).setOnClickListener {
-            if (phone) { show(Section.HOME); list.scrollToPosition(0) } else setNavExpanded(!navExpanded)
+            if (phone) show(Section.HOME) else setNavExpanded(!navExpanded)
         }
         findViewById<View>(R.id.nav_search).setOnClickListener { startActivity(Intent(this, SearchActivity::class.java)) }
         // TV mini player: "Now playing" brings the full player back.
@@ -213,10 +224,15 @@ class MainActivity : ComponentActivity() {
         if (homeLoaded && homeSignature() != homeSig) {
             // A setting that changes what's shown (hide Shorts, history cleared, …): rebuild home.
             homeLoaded = false
+            recsJob?.cancel(); remoteJob?.cancel()
             rowAdapter.submit(emptyList())
             if (section == Section.HOME) { showHome(); return }
         }
-        refreshSection()
+        // LiteTV was reopened: new recommendations. (Coming back from a video keeps your place.)
+        val left = dev.litetv.App.instance.timesLeft
+        val reopened = left != timesLeft
+        timesLeft = left
+        if (reopened && section == Section.HOME && homeLoaded) refreshHome() else refreshSection()
     }
 
     private fun refreshSection() = when (section) {
@@ -238,6 +254,12 @@ class MainActivity : ComponentActivity() {
             setSpan(android.text.style.ForegroundColorSpan(0xFF8C7BFF.toInt()), i, i + 2, 0)
         }
         t.letterSpacing = -0.02f
+    }
+
+    /** The pull-to-refresh spinner comes to rest just below the top bar. */
+    private fun placeSwipeSpinner(statusBar: Int) {
+        val d = resources.displayMetrics.density
+        swipe?.setProgressViewOffset(true, statusBar + (20 * d).toInt(), statusBar + (84 * d).toInt())
     }
 
     /** Glass TV menu: the content runs underneath it. Rows indent themselves; other lists get padding. */
@@ -273,6 +295,7 @@ class MainActivity : ComponentActivity() {
                 top.glass.apply { source = list; tint = 0; blurDp = 22f; lensDp = 0f; rim = false; fadeOut = true; pageColor = 0xFF000000.toInt(); on = true }
                 val baseTop = list.paddingTop
                 Device.keepClearOfSystemBars(this) { status ->
+                    placeSwipeSpinner(status)
                     top.setPadding(0, status, 0, (28 * d).toInt())
                     top.layoutParams = top.layoutParams.apply { height = status + (84 * d).toInt() }
                     list.setPadding(list.paddingLeft, baseTop + status, list.paddingRight, list.paddingBottom)
@@ -365,6 +388,8 @@ class MainActivity : ComponentActivity() {
 
     private fun show(s: Section) {
         section = s
+        swipe?.isRefreshing = false
+        swipe?.isEnabled = s in setOf(Section.HOME, Section.SUBS, Section.MUSIC, Section.KIDS)
         val libs = setOf(Section.LATER, Section.PLAYLISTS, Section.HISTORY)
         navViews.forEach { (k, v) ->
             v.isActivated = k == s || (phone && k == Section.LIBRARY && s in libs)
@@ -390,6 +415,8 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun showGrid(items: List<Card>, empty: String) {
+        // Nothing changed (e.g. back from a video's menu): keep the scroll position and focus.
+        if (list.adapter === gridAdapter && items.isNotEmpty() && gridAdapter.items == items) return
         list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 112))
         list.adapter = gridAdapter
         fitUnderNav()
@@ -398,66 +425,130 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---- Home: rows that fill in as each request completes ----
+
+    /** The recommendations on screen; a new mix is only made on a refresh. */
+    private var forYou: List<Card> = emptyList()
+    private var recsAt = 0L
+    private var remoteAt = 0L
+    private var recsJob: Job? = null
+    private var remoteJob: Job? = null
+    private var timesLeft = 0
+
     private fun showHome() {
         list.layoutManager = feedLayout()
         list.adapter = rowAdapter
         fitUnderNav()
-        if (homeLoaded) return
+        if (homeLoaded) { refreshHome(); return }
         homeLoaded = true
         homeSig = homeSignature()
+        forYou = Repo.forYou()
         refreshLocalRows()
+        loadRecs(replace = false)
+        loadRemoteRows(force = false)
+    }
 
+    /**
+     * Home was opened again: a new mix of recommendations at once. New searches run at most every
+     * few minutes, because asking YouTube too often triggers its bot check.
+     */
+    private fun refreshHome() {
+        val hadFocus = currentFocus?.let { isInside(it, list) } == true
+        forYou = Repo.forYou()
+        refreshLocalRows()
+        list.scrollToPosition(0)
+        if (hadFocus) focusContent()
+        val now = System.currentTimeMillis()
+        if (now - recsAt > 5 * 60_000) loadRecs(replace = false)
+        if (now - remoteAt > 30 * 60_000) loadRemoteRows(force = true)
+    }
+
+    /** Pulled down from the top (phones): fetch everything on this page again. */
+    private fun pullRefresh() {
+        val s = section
+        lifecycleScope.launch {
+            val jobs = when (s) {
+                Section.HOME -> listOfNotNull(loadRecs(replace = true), loadRemoteRows(force = true))
+                Section.SUBS -> listOfNotNull(loadSubs(force = true))
+                Section.MUSIC, Section.KIDS -> listOf(loadTopic(s, topics.getValue(s), fresh = true))
+                else -> emptyList()
+            }
+            // Never leave the spinner hanging on a slow answer; late rows still fill in.
+            withTimeoutOrNull(15_000) { jobs.joinAll() }
+            swipe?.isRefreshing = false
+        }
+    }
+
+    /**
+     * Finds more recommendations by searching for videos like what you watched. They're added
+     * below the current ones, or ([replace]) shown as a whole new mix.
+     */
+    private fun loadRecs(replace: Boolean): Job? {
+        if (Store.kids) {
+            if (replace) { forYou = Repo.forYou(); refreshLocalRows() }
+            return null
+        }
+        recsJob?.cancel()
+        recsAt = System.currentTimeMillis()
+        return lifecycleScope.launch {
+            val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
+            ensureActive()
+            if (recs.isEmpty()) recsAt = 0 // failed: try again next time
+            val hadNone = forYou.isEmpty()
+            forYou = if (replace) Repo.forYou() else (forYou + recs).distinctBy { it.url }.take(90)
+            if (forYou.isEmpty()) return@launch
+            addRow(Row(ROW_FOR_YOU, forYou))
+            if (hadNone) publishTvChannel(forYou, preferred = true)
+        }.also { recsJob = it }
+    }
+
+    /** Rows that come from YouTube: subscriptions, channels you watch, trending. */
+    private fun loadRemoteRows(force: Boolean): Job {
+        remoteJob?.cancel()
+        remoteAt = System.currentTimeMillis()
         val subs = Store.subscriptions()
-        if (subs.isNotEmpty()) {
-            lifecycleScope.launch {
-                val feed = runCatching { Repo.subscriptionFeed(subs) }.getOrNull().orEmpty()
+        // Kids profiles only see their subscriptions, never trending.
+        val kiosks = if (Store.kids) emptyList() else Repo.HOME_KIOSKS
+        if (Store.kids && subs.isEmpty()) {
+            showMessage("This kids profile has no channels yet.\nA grown-up can open Settings (PIN), then subscribe to channels for it.")
+        }
+        if (subs.isNotEmpty() && !rowAdapter.has(ROW_SUBS)) {
+            Repo.savedFeed(subs).takeIf { it.isNotEmpty() }?.let { addRow(Row(ROW_SUBS, it.take(30))) }
+        }
+        if (kiosks.isNotEmpty() && rowAdapter.itemCount == 0) loading.visibility = View.VISIBLE
+        return lifecycleScope.launch {
+            if (subs.isNotEmpty()) launch {
+                val feed = runCatching { Repo.subscriptionFeed(subs, force) }.getOrNull().orEmpty()
+                ensureActive()
                 if (feed.isNotEmpty()) {
                     addRow(Row(ROW_SUBS, feed.take(30)))
                     publishTvChannel(feed)
                 }
             }
-        }
-        lifecycleScope.launch {
-            val fromChannels = runCatching { Repo.fromChannelsYouWatch() }.getOrNull().orEmpty()
-            if (fromChannels.isNotEmpty()) {
-                addRow(Row(ROW_CHANNELS, fromChannels))
+            launch {
+                val fromChannels = runCatching { Repo.fromChannelsYouWatch() }.getOrNull().orEmpty()
+                ensureActive()
+                if (fromChannels.isNotEmpty()) addRow(Row(ROW_CHANNELS, fromChannels))
             }
-        }
-        // More recommendations: videos like what you watched (searched), after the ones
-        // YouTube suggested next to your videos.
-        if (!Store.kids) lifecycleScope.launch {
-            val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
-            if (recs.isNotEmpty()) {
-                val local = Repo.forYou()
-                addRow(Row(ROW_FOR_YOU, (local + recs).distinctBy { it.url }.take(90)))
-                if (local.isEmpty()) publishTvChannel(recs, preferred = true)
-            }
-        }
-
-        // Kids profiles only see their subscriptions, never trending.
-        val kiosks = if (Store.kids) emptyList() else Repo.HOME_KIOSKS
-        if (kiosks.isEmpty() && Store.kids && subs.isEmpty()) {
-            showMessage("This kids profile has no channels yet.\nA grown-up can open Settings (PIN), then subscribe to channels for it.")
-        }
-        var pending = kiosks.size
-        if (pending > 0) loading.visibility = View.VISIBLE
-        for ((id, title) in kiosks) {
-            lifecycleScope.launch {
-                val cards = runCatching { Repo.kiosk(id) }.getOrNull().orEmpty()
-                if (cards.isNotEmpty()) {
-                    // No watch history yet? Feature something trending instead.
-                    addRow(Row(title, cards))
-                    publishTvChannel(cards)
-                }
-                if (--pending == 0) {
-                    loading.visibility = View.GONE
-                    if (rowAdapter.itemCount == 0) {
-                        homeLoaded = false
-                        showMessage("Couldn't load anything. Check the connection, or use Search.")
+            kiosks.map { (id, title) ->
+                launch {
+                    val cards = runCatching { Repo.kiosk(id) }.getOrNull().orEmpty()
+                    ensureActive()
+                    if (cards.isNotEmpty()) {
+                        addRow(Row(title, cards))
+                        publishTvChannel(cards)
                     }
                 }
+            }.joinAll()
+            if (section != Section.HOME) {
+                if (rowAdapter.itemCount == 0) homeLoaded = false
+                return@launch
             }
-        }
+            loading.visibility = View.GONE
+            if (kiosks.isNotEmpty() && rowAdapter.itemCount == 0) {
+                homeLoaded = false
+                showMessage("Couldn't load anything. Check the connection, or use Search.")
+            } else if (rowAdapter.itemCount > 0) message.visibility = View.GONE
+        }.also { remoteJob = it }
     }
 
     private fun addRow(r: Row) {
@@ -490,7 +581,7 @@ class MainActivity : ComponentActivity() {
         fitUnderNav()
         val history = Store.history()
         val rows = listOfNotNull(
-            history.filter { it.positionMs > 15_000 }.take(20).takeIf { it.isNotEmpty() }?.let { Row(LIB_CONTINUE, it) },
+            continueWatching().takeIf { it.isNotEmpty() }?.let { Row(LIB_CONTINUE, it) },
             Store.watchLater().takeIf { it.isNotEmpty() }?.let { Row(ROW_LATER, it) },
             Store.playlistNames().map { Nav.localPlaylistCard(it) }.takeIf { it.isNotEmpty() }?.let { Row(LIB_PLAYLISTS, it) },
             history.takeIf { it.isNotEmpty() }?.let { Row(LIB_HISTORY, it) },
@@ -519,41 +610,50 @@ class MainActivity : ComponentActivity() {
         list.adapter = t.adapter
         fitUnderNav()
         if (t.loaded) return
+        loading.visibility = View.VISIBLE
+        loadTopic(s, t, fresh = false)
+    }
+
+    private fun loadTopic(s: Section, t: Topic, fresh: Boolean): Job {
         t.loaded = true
         val order = t.rows.map { it.first }
-        var pending = t.rows.size
-        loading.visibility = View.VISIBLE
-        for ((title, source) in t.rows) {
-            lifecycleScope.launch {
-                val cards = runCatching { Repo.topicRow(source) }.getOrNull().orEmpty()
-                if (cards.isNotEmpty()) {
-                    val atTop = section == s && !list.canScrollVertically(-1)
-                    t.adapter.upsert(Row(title, cards.take(30)), order)
-                    if (atTop) list.scrollToPosition(0)
-                }
-                if (--pending == 0) {
-                    if (t.adapter.itemCount == 0) t.loaded = false
-                    if (section == s) {
-                        loading.visibility = View.GONE
-                        if (t.adapter.itemCount == 0) showMessage(t.empty)
+        return lifecycleScope.launch {
+            t.rows.map { (title, source) ->
+                launch {
+                    val cards = runCatching { Repo.topicRow(source, fresh) }.getOrNull().orEmpty()
+                    if (cards.isNotEmpty()) {
+                        val atTop = section == s && !list.canScrollVertically(-1)
+                        t.adapter.upsert(Row(title, cards.take(30)), order)
+                        if (atTop) list.scrollToPosition(0)
                     }
                 }
+            }.joinAll()
+            if (t.adapter.itemCount == 0) t.loaded = false
+            if (section == s) {
+                loading.visibility = View.GONE
+                if (t.adapter.itemCount == 0) showMessage(t.empty) else message.visibility = View.GONE
             }
         }
     }
 
-    /** Rows built from local data (instant): continue watching, for you, watch later. */
+    /** Rows built from local data (instant): for you, continue watching, watch later. */
     private fun refreshLocalRows() {
-        val forYou = Repo.forYou()
+        // Same recommendations in the same order, minus what was watched or blocked meanwhile.
+        forYou = Repo.recommendable(forYou)
         if (forYou.isNotEmpty()) {
-            addRow(Row(ROW_FOR_YOU, forYou.take(60)))
+            addRow(Row(ROW_FOR_YOU, forYou))
             publishTvChannel(forYou, preferred = true)
-        }
-        val cont = Store.history().filter { it.positionMs > 15_000 }.take(20)
+        } else rowAdapter.remove(ROW_FOR_YOU)
+        val cont = continueWatching()
         if (cont.isNotEmpty()) addRow(Row(ROW_CONTINUE, cont)) else rowAdapter.remove(ROW_CONTINUE)
         val later = Store.watchLater().take(30)
         if (later.isNotEmpty()) addRow(Row(ROW_LATER, later)) else rowAdapter.remove(ROW_LATER)
     }
+
+    /** Started but not finished: the last bit of a video (credits) counts as finished. */
+    private fun continueWatching() = Store.history()
+        .filter { it.positionMs > 15_000 && (it.duration <= 0 || it.positionMs < it.duration * 950) }
+        .take(20)
 
     /** Fills the LiteTV row on the Android TV home screen (once per launch). */
     private fun publishTvChannel(cards: List<Card>, preferred: Boolean = false) {
@@ -567,21 +667,34 @@ class MainActivity : ComponentActivity() {
     // ---- Subscriptions feed ----
     private fun showSubs() {
         list.layoutManager = GridKeepFocusLayoutManager(this, Device.gridSpan(this, 112))
-        gridAdapter.submit(emptyList())
+        val subs = Store.subscriptions()
+        // The last feed shows at once; new videos replace it when they arrive.
+        val saved = if (subs.isEmpty()) emptyList() else Repo.savedFeed(subs)
+        gridAdapter.submit(saved)
         list.adapter = gridAdapter
         fitUnderNav()
-        val subs = Store.subscriptions()
         if (subs.isEmpty()) {
             showMessage("No subscriptions yet.\nOpen a channel and choose Subscribe,\nor import them in Settings.")
             return
         }
-        loading.visibility = View.VISIBLE
-        job = lifecycleScope.launch {
-            val feed = runCatching { Repo.subscriptionFeed(subs) }.getOrDefault(emptyList())
+        if (saved.isEmpty()) loading.visibility = View.VISIBLE
+        loadSubs(force = false)
+    }
+
+    private fun loadSubs(force: Boolean): Job? {
+        val subs = Store.subscriptions()
+        if (subs.isEmpty()) return null
+        job?.cancel()
+        return lifecycleScope.launch {
+            val feed = runCatching { Repo.subscriptionFeed(subs, force) }.getOrDefault(emptyList())
+            ensureActive()
             loading.visibility = View.GONE
-            if (feed.isEmpty()) showMessage("Nothing new from your subscriptions.")
-            gridAdapter.submit(feed)
-        }
+            if (feed.isEmpty() && gridAdapter.itemCount == 0) showMessage("Nothing new from your subscriptions.")
+            if (feed.isNotEmpty() && feed != gridAdapter.items) {
+                message.visibility = View.GONE
+                gridAdapter.submit(feed)
+            }
+        }.also { job = it }
     }
 
     private fun showMessage(text: String) {

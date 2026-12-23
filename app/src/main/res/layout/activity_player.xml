@@ -142,6 +142,18 @@
         android:layout_gravity="center"
         android:indeterminateTint="@color/accent" />
 
+    <TextView
+        android:id="@+id/loading_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="52dp"
+        android:shadowColor="#CC000000"
+        android:shadowRadius="4"
+        android:textColor="#CCFFFFFF"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <!-- Up next: shown when a video ends -->
     <LinearLayout
         android:id="@+id/up_next"
@@ -287,7 +299,8 @@
         android:id="@+id/comments_panel"
         android:layout_width="400dp"
         android:layout_height="match_parent"
-        android:background="?attr/ltNavPanelBg"
+        android:background="#FF000000"
+        android:clickable="true"
         android:orientation="vertical"
         android:paddingTop="24dp"
         android:visibility="gone">
@@ -315,12 +328,13 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/comments_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:paddingStart="20dp"
             android:paddingEnd="16dp"
-            android:text="Up/down to read • left/right still skip • Back to close"
+            android:text="Up/down to read • OK for replies • left/right still skip • Back to close"
             android:textColor="@color/text_dim"
             android:textSize="13sp" />
 

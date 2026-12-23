@@ -32,6 +32,9 @@ class App : Application(), ImageLoaderFactory {
 
     private val main = Handler(Looper.getMainLooper())
     private var started = 0
+    /** How often the user has left LiteTV; Home refreshes when this changed. */
+    var timesLeft = 0
+        private set
     private var resumed: WeakReference<Activity>? = null
     private val stopServer = Runnable { PhoneServer.stop() }
 
@@ -69,7 +72,11 @@ class App : Application(), ImageLoaderFactory {
             }
             override fun onActivityStopped(a: Activity) {
                 // The phone page only works while LiteTV is on screen.
-                if (--started <= 0) { started = 0; main.postDelayed(stopServer, 5000) }
+                if (--started <= 0) {
+                    started = 0
+                    if (!a.isChangingConfigurations) timesLeft++
+                    main.postDelayed(stopServer, 5000)
+                }
             }
             override fun onActivityResumed(a: Activity) { resumed = WeakReference(a) }
             override fun onActivityPaused(a: Activity) {}

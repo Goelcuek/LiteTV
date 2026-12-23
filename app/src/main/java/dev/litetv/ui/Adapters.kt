@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
@@ -217,12 +218,23 @@ class FeedAdapter(
     private val cards = CardAdapter(onClick, onLongClick)
 
     private fun rebuild() {
+        val old = ArrayList(entries)
         entries.clear()
         for (r in rows) {
             entries += r.title
             entries.addAll(r.cards.take(perRowFor(r.title)))
         }
-        notifyDataSetChanged()
+        // Only touch what changed: rows arriving one by one don't redraw every picture or
+        // move what you're looking at.
+        DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = entries.size
+            override fun areItemsTheSame(o: Int, n: Int): Boolean {
+                val a = old[o]; val b = entries[n]
+                return if (a is Card && b is Card) a.url == b.url else a == b
+            }
+            override fun areContentsTheSame(o: Int, n: Int) = old[o] == entries[n]
+        }, false).dispatchUpdatesTo(this)
     }
 
     override fun submit(list: List<Row>) { rows.clear(); rows.addAll(list); rebuild() }
@@ -307,7 +319,10 @@ class RowAdapter(
 
     override fun upsert(row: Row, order: List<String>) {
         val i = rows.indexOfFirst { it.title == row.title }
-        if (i >= 0) { rows[i] = row; notifyItemChanged(i); return }
+        if (i >= 0) {
+            if (rows[i] != row) { rows[i] = row; notifyItemChanged(i) }
+            return
+        }
         fun rank(t: String) = order.indexOf(t).let { if (it < 0) Int.MAX_VALUE else it }
         val r = rank(row.title)
         var at = rows.indexOfFirst { rank(it.title) > r }

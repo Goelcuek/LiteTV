@@ -130,6 +130,8 @@ open class PlayerActivity : ComponentActivity() {
         chapterText = findViewById(R.id.chapter)
         commentsPanel = findViewById(R.id.comments_panel)
         findViewById<View>(R.id.comments_close).setOnClickListener { closeComments() }
+        // The hint is about the remote.
+        if (!dev.litetv.ui.Device.isTv(this)) findViewById<View>(R.id.comments_hint).visibility = View.GONE
         dim = findViewById(R.id.dim)
         preview = SeekPreview(
             findViewById(R.id.preview_box), findViewById<ImageView>(R.id.preview_image),
@@ -295,6 +297,9 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        handler.removeCallbacks(waitTick)
+        handler.post(waitTick)
+        if (waitingSince != 0L) waitingSince = android.os.SystemClock.elapsedRealtime()
         if (player == null && video != null) {
             createPlayer()
             prepare()
@@ -303,6 +308,7 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        handler.removeCallbacks(waitTick)
         if (blackout != null) screenOff(false)
         // Free decoders and buffers as soon as we're not visible: important on 1 GB devices.
         saveProgress()
@@ -374,6 +380,7 @@ open class PlayerActivity : ComponentActivity() {
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             loading.visibility = if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
+            waitingSince = if (state == Player.STATE_BUFFERING) android.os.SystemClock.elapsedRealtime() else 0
             if (state == Player.STATE_READY) attempt = attempt.coerceAtMost(1)
             if (state == Player.STATE_ENDED) onEnded()
         }
@@ -405,11 +412,48 @@ open class PlayerActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- loading
 
+    /** When the current wait (loading or buffering) began; 0 = not waiting. */
+    private var waitingSince = 0L
+
+    /** Says what a long wait is about, and ends waits that would otherwise go on forever. */
+    private val waitTick = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 1000)
+            val text = findViewById<TextView>(R.id.loading_text)
+            val waited = if (waitingSince == 0L || loading.visibility != View.VISIBLE) 0
+            else android.os.SystemClock.elapsedRealtime() - waitingSince
+            val v = video
+            text.visibility = if (waited > 4_000) View.VISIBLE else View.GONE
+            text.text = if (v == null) Repo.stage else "Buffering…"
+            val p = player
+            when {
+                v == null && waited > 60_000 -> {
+                    loadJob?.cancel()
+                    waitingSince = 0
+                    showError("YouTube didn't answer in time. Check the connection and try again.")
+                }
+                v != null && !v.live && p != null && p.playWhenReady && waited > 25_000 -> {
+                    pendingSeekMs = p.currentPosition.takeIf { it > 0 } ?: pendingSeekMs
+                    waitingSince = 0
+                    if (attempt >= 3 || v.fallback != null) {
+                        p.stop()
+                        showError("The video is arriving too slowly to play. Check the connection and try again.")
+                    } else {
+                        attempt = 3
+                        toast("Slow connection: switching to basic quality…")
+                        prepare()
+                    }
+                }
+            }
+        }
+    }
+
     private fun load(force: Boolean = false) {
         val u = url ?: return
         loadJob?.cancel()
         errorBox.visibility = View.GONE
         loading.visibility = View.VISIBLE
+        waitingSince = android.os.SystemClock.elapsedRealtime()
         loadJob = lifecycleScope.launch {
             try {
                 val v = Repo.video(u, force)

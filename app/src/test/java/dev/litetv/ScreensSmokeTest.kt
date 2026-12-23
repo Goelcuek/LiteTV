@@ -79,6 +79,85 @@ abstract class ScreensSmokeBase {
         Store.theme = 0
     }
 
+    private fun firstTitles(a: MainActivity): List<String> {
+        val rv = a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+        rv.measure(android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(2000, android.view.View.MeasureSpec.EXACTLY))
+        rv.layout(0, 0, 1080, 2000)
+        val out = ArrayList<String>()
+        fun walk(v: android.view.View) {
+            if (v.id == R.id.title && v is android.widget.TextView) out += v.text.toString()
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(rv)
+        return out
+    }
+
+    /** Opening Home again shows other recommendations; coming back from a video keeps them. */
+    @Test fun homeRefreshes() {
+        for (theme in listOf(0, 1)) {
+            Store.theme = theme
+            Store.clearHistory()
+            for (s in 1..4) Store.addRelated("Seed $s", (1..15).map {
+                dev.litetv.data.Card(type = dev.litetv.data.Card.VIDEO,
+                    url = "https://www.youtube.com/watch?v=%011d".format(s * 100 + it), title = "Rec $s-$it")
+            })
+            ActivityScenario.launch(MainActivity::class.java).use { sc ->
+                idle()
+                sc.onActivity { a ->
+                    val first = firstTitles(a)
+                    org.junit.Assert.assertTrue("no recommendations shown", first.any { it.startsWith("Rec ") })
+                    a.findViewById<android.view.View>(R.id.nav_home).performClick(); idle()
+                    val second = firstTitles(a)
+                    org.junit.Assert.assertNotEquals("Home did not refresh", first, second)
+                    a.findViewById<android.view.View>(R.id.nav_music).performClick(); idle()
+                    a.findViewById<android.view.View>(R.id.nav_home).performClick(); idle()
+                    org.junit.Assert.assertNotEquals("Home did not refresh after a tab switch", second, firstTitles(a))
+                }
+                var before = emptyList<String>()
+                sc.onActivity { before = firstTitles(it) }
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); idle()
+                sc.onActivity { org.junit.Assert.assertEquals("lost its place", before, firstTitles(it)) }
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); idle()
+                sc.onActivity { org.junit.Assert.assertNotEquals("Home did not refresh on reopen", before, firstTitles(it)) }
+            }
+        }
+        Store.theme = 0
+        Store.clearHistory()
+    }
+
+    /** Clicking a comment opens its replies, clicking again closes them, without loading twice. */
+    @Test fun commentReplies() {
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            idle()
+            sc.onActivity { a ->
+                fun comment(t: String, page: org.schabi.newpipe.extractor.Page? = null) =
+                    dev.litetv.data.Repo.Comment("@a", t, 3, "1 day ago", false, false, if (page != null) 3 else 0, page)
+                val p1 = org.schabi.newpipe.extractor.Page("https://x/1")
+                val p2 = org.schabi.newpipe.extractor.Page("https://x/2")
+                var loads = 0
+                val v = dev.litetv.ui.CommentsDialog.thread(a, comment("top", p1), 16f) { p ->
+                    loads++
+                    if (p === p1) listOf(comment("r1"), comment("r2")) to p2 else listOf(comment("r3")) to null
+                } as android.view.ViewGroup
+                val top = v.getChildAt(0)
+                val replies = v.getChildAt(2) as android.view.ViewGroup
+                org.junit.Assert.assertEquals(android.view.View.GONE, replies.visibility)
+                top.performClick(); idle()
+                org.junit.Assert.assertEquals(android.view.View.VISIBLE, replies.visibility)
+                org.junit.Assert.assertEquals(3, replies.childCount) // 2 replies + "Show more"
+                replies.getChildAt(2).performClick(); idle()
+                org.junit.Assert.assertEquals(3, replies.childCount) // 3 replies, nothing more
+                top.performClick()
+                org.junit.Assert.assertEquals(android.view.View.GONE, replies.visibility)
+                top.performClick(); idle()
+                org.junit.Assert.assertEquals(2, loads)
+            }
+        }
+    }
+
     private fun unused(i: Intent) = i
 }
 

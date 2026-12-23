@@ -66,10 +66,14 @@ object Repo {
     )
 
     /** One row of a topic section: a kiosk ("kiosk:id") or a video search. */
-    suspend fun topicRow(source: String): List<Card> =
-        if (source.startsWith("kiosk:")) kiosk(source.removePrefix("kiosk:"))
-        else SearchFeed(source, YoutubeSearchQueryHandlerFactory.VIDEOS).load()
-            .filter { it.type == Card.VIDEO && !it.live }
+    suspend fun topicRow(source: String, fresh: Boolean = false): List<Card> {
+        if (source.startsWith("kiosk:")) return kiosk(source.removePrefix("kiosk:"))
+        val feed = SearchFeed(source, YoutubeSearchQueryHandlerFactory.VIDEOS)
+        var cards = feed.load()
+        // Refreshing: the same search returns the same videos, so look further down and reshuffle.
+        if (fresh) cards = (cards + runCatching { feed.load() }.getOrDefault(emptyList())).shuffled()
+        return cards.filter { it.type == Card.VIDEO && !it.live }.distinctBy { it.url }
+    }
 
     /**
      * Applies the user's filters: hide Shorts, never-recommend channels, watched videos and
@@ -111,14 +115,19 @@ object Repo {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, Video>>) = size > 4
     }
 
+    /** What [video] is doing right now, shown under the player's spinner. */
+    @Volatile var stage = ""
+
     suspend fun video(url: String, force: Boolean = false): Video = withContext(Dispatchers.IO) {
         if (!force) synchronized(videoCache) {
             videoCache[url]?.let { (at, v) -> if (System.currentTimeMillis() - at < 20 * 60_000) return@withContext v }
         }
+        stage = "Asking YouTube…"
         val v = try {
             Video.from(org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(yt, url))
         } catch (e: Exception) {
             val id = runCatching { yt.streamLHFactory.getId(url) }.getOrNull() ?: throw e
+            stage = "YouTube refused, trying another way…"
             val signedIn = dev.litetv.net.TvAuth.signedIn && !Store.kids
             when {
                 // Bot check, or a video that needs an account: ask as YouTube's TV app,
@@ -307,10 +316,19 @@ object Repo {
         ) return cached.visible()
 
         val result = latestFrom(subs.map { it.url }, perChannel = 15).take(150)
+        // Offline or refused: keep showing the last good list instead of remembering "nothing".
+        if (result.isEmpty()) return savedFeed(subs)
+        Store.saveFeed(key, result)
         feedCache = result
         feedCacheAt = System.currentTimeMillis()
         feedCacheKey = key
         return result.visible()
+    }
+
+    /** The last subscriptions feed, without asking YouTube. */
+    fun savedFeed(subs: List<Card>): List<Card> {
+        val key = subs.joinToString { it.url }.hashCode()
+        return (feedCache?.takeIf { key == feedCacheKey } ?: Store.savedFeed(key)).visible()
     }
 
     private suspend fun latestFrom(channelUrls: List<String>, perChannel: Int): List<Card> {
@@ -326,23 +344,27 @@ object Repo {
     // ---- "For you": built from what you watched ----
 
     /**
-     * Recommendations from your watch history: related videos of what you watched recently
-     * (collected for free while you watch), interleaved so no single video dominates.
+     * Recommendations from your watch history: related videos of what you watched (collected for
+     * free while you watch) plus the ones found by [forYouFromSearch]. Every call gives a new mix,
+     * led by videos that weren't on top before.
      */
     fun forYou(): List<Card> {
+        val all = recommendable(Store.searchRecs() + Store.relatedPool())
+        if (all.isEmpty()) return all
+        val shown = Store.shownCounts()
+        val mix = Recommender.mix(all, shown, max = 90)
+        val top = mix.take(Recommender.COUNTED).map { it.url }.toHashSet()
+        val known = all.map { it.url }.toHashSet()
+        Store.setShownCounts((shown.keys + top).filter { it in known }
+            .associateWith { (shown[it] ?: 0) + if (it in top) 1 else 0 })
+        return mix
+    }
+
+    /** Drops what you've watched or blocked since, keeping the order. */
+    fun recommendable(cards: List<Card>): List<Card> {
+        if (cards.isEmpty()) return cards
         val watched = Store.history().map { it.url }.toHashSet()
-        val groups = Store.relatedPool()
-            .filter { it.url !in watched }
-            .distinctBy { it.url }
-            .groupBy { it.note }
-            .values.map { it.toMutableList() }
-        val out = ArrayList<Card>()
-        var added = true
-        while (added && out.size < 90) {
-            added = false
-            for (g in groups) if (g.isNotEmpty()) { out += g.removeAt(0); added = true }
-        }
-        return out.visible().kidsSafe()
+        return cards.filter { it.url !in watched }.visible().kidsSafe()
     }
 
     /**
@@ -375,11 +397,17 @@ object Repo {
         val history = Store.history().filter { it.type == Card.VIDEO }
         if (history.isEmpty()) return emptyList()
         val watched = history.map { it.url }.toHashSet()
-        val seeds = history.distinctBy { it.channelUrl ?: it.url }.take(6)
+        // The last two things you watched, plus a different handful from further back each time.
+        val recent = history.distinctBy { it.channelUrl ?: it.url }.take(40)
+        val seeds = recent.take(2) + recent.drop(2).shuffled().take(4)
         val groups = coroutineScope {
             seeds.map { seed ->
                 async {
-                    runCatching { SearchFeed(similarQuery(seed.title, seed.channelName)).load() }.getOrDefault(emptyList())
+                    runCatching {
+                        // Sometimes leave the channel out, to find the same topic elsewhere.
+                        val query = similarQuery(seed.title, seed.channelName.takeIf { kotlin.random.Random.nextInt(3) > 0 })
+                        SearchFeed(query, YoutubeSearchQueryHandlerFactory.VIDEOS).load()
+                    }.getOrDefault(emptyList())
                         .filter { it.type == Card.VIDEO && !it.live && it.url !in watched }
                         .take(12)
                         .map { it.copy(note = "Because you watched ${seed.title}") }
@@ -399,12 +427,15 @@ object Repo {
                 }
             }
         }
+        if (out.isNotEmpty()) Store.addSearchRecs(out)
         return out.visible().kidsSafe()
     }
 
     // ---- Comments ----
 
-    class Comment(val author: String, val text: CharSequence, val likes: Int, val date: String?, val pinned: Boolean, val hearted: Boolean, val replies: Int)
+    class Comment(val author: String, val text: CharSequence, val likes: Int, val date: String?, val pinned: Boolean, val hearted: Boolean, val replies: Int,
+        /** Where to load the replies from; null if there are none. */
+        val repliesPage: Page? = null)
 
     /** Paged comments of a video. */
     class Comments(private val url: String) {
@@ -424,7 +455,13 @@ object Repo {
                 d.type() == org.schabi.newpipe.extractor.stream.Description.Type.HTML -> android.text.Html.fromHtml(d.content()).toString().trim()
                 else -> d.content()
             }
-            Comment(c.uploaderName ?: "", text, c.likeCount, c.textualUploadDate, c.isPinned, c.isHeartedByUploader, c.replyCount)
+            Comment(c.uploaderName ?: "", text, c.likeCount, c.textualUploadDate, c.isPinned, c.isHeartedByUploader, c.replyCount, c.replies)
+        }
+
+        /** One page of replies to a comment, and the page after it (null at the end). */
+        suspend fun replies(page: Page): Pair<List<Comment>, Page?> = withContext(Dispatchers.IO) {
+            val p = org.schabi.newpipe.extractor.comments.CommentsInfo.getMoreItems(yt, url, page)
+            map(p.items) to p.nextPage.takeIf { Page.isValid(it) }
         }
 
         suspend fun load(): List<Comment> = withContext(Dispatchers.IO) {

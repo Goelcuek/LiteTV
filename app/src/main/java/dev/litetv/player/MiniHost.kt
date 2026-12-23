@@ -58,7 +58,11 @@ object MiniHost {
     /** Stops the mini player, remembering where it got to. */
     fun stop() {
         val p = player ?: return
-        card?.let { c -> Store.addHistory(c.copy(positionMs = p.currentPosition)) }
+        val ended = p.playbackState == Player.STATE_ENDED
+        card?.let { c ->
+            if (ended) Store.setWatched(c.url, true)
+            Store.addHistory(c.copy(positionMs = if (ended) 0 else p.currentPosition))
+        }
         view?.player = null
         (box?.parent as? ViewGroup)?.removeView(box)
         box = null; view = null
