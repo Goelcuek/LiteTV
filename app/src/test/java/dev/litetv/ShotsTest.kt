@@ -160,7 +160,8 @@ abstract class ShotsBase(private val device: String) {
     }
 }
 
-@Config(sdk = [34], application = App::class, qualifiers = "w411dp-h891dp-port-xhdpi")
+// Android 12: real blur, without the Android 13 lens shader, which the desktop renderer can't compile.
+@Config(sdk = [32], application = App::class, qualifiers = "w411dp-h891dp-port-xhdpi")
 class PhoneShotsTest : ShotsBase("phone")
 
 // The user's kind of TV: Android 11, no live blur.
