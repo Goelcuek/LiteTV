@@ -166,7 +166,7 @@ abstract class ScreensSmokeBase {
                 sc.onActivity { before = firstTitles(it) }
                 sc.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
                 sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); idle()
-                sc.onActivity { org.junit.Assert.assertEquals("lost its place", before, firstTitles(it)) }
+                sc.onActivity { org.junit.Assert.assertEquals("lost its place", before, firstTitles(it).take(before.size)) /* rows may still load below */ }
                 sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
                 sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); idle()
                 sc.onActivity { org.junit.Assert.assertNotEquals("Home did not refresh on reopen", before, firstTitles(it)) }

@@ -78,6 +78,7 @@ class PhonePlayerUi(
         list.adapter = ConcatAdapter(HeaderAdapter(), cards)
         area.background = dev.litetv.ui.Device.themed(a, R.attr.ltPageBg)
         area.addView(ambient, FrameLayout.LayoutParams(-1, -1))
+        ambient.follow { hooks.videoView() }
         area.addView(list, FrameLayout.LayoutParams(-1, -1))
         root.addView(area, root.childCount - 1) // below the audio-only dim layer
 

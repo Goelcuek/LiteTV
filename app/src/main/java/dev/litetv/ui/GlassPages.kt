@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
 import android.view.ViewGroup
@@ -130,59 +129,129 @@ object GlassUi {
 }
 
 /**
- * Soft glow behind a page, in the colours of its picture, fading to black (glass theme only).
- * The picture is shrunk to a few pixels and stretched back up, so it's a blur that costs nothing:
- * one tiny bitmap, drawn once, on any Android version.
+ * A little light spilling from the picture above onto the page (glass theme only): a faint band of
+ * the colours along its bottom edge, gone after a short distance, black below. Only a row of colours
+ * is kept, never a stretched picture, so there are no smears.
+ *
+ * With [follow] it takes the colours from the playing video itself, about once a second.
  */
 class AmbientView @JvmOverloads constructor(
     context: android.content.Context, attrs: android.util.AttributeSet? = null,
 ) : View(context, attrs) {
-    private var glow: Bitmap? = null
+    private var from = IntArray(N) // black
+    private var now = IntArray(N)
+    private var to = IntArray(N)
     private var shown: String? = null
     private var load: Disposable? = null
-    private var strength = 0f
     private var anim: android.animation.ValueAnimator? = null
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val fade = Paint()
-    private val dst = RectF()
+    private val light = Paint().apply { isDither = true }
+    private val fade = Paint().apply { isDither = true }
 
+    private var video: (() -> View?)? = null
+    private var live = false
+    private val frame by lazy { Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888) }
+    private val sample = object : Runnable {
+        override fun run() {
+            val t = video?.invoke() as? android.view.TextureView
+            if (t != null && t.isAvailable && isShown && windowVisibility == VISIBLE) runCatching {
+                frame.eraseColor(0)
+                t.getBitmap(frame)
+                // Still transparent: no frame has been drawn yet.
+                if (android.graphics.Color.alpha(frame.getPixel(W / 2, H / 2)) != 0) { live = true; glow(edge(frame)) }
+            }
+            postDelayed(this, 1000)
+        }
+    }
+
+    /** Colours from a still picture, until (or instead of) a playing video. */
     fun show(url: String?) {
         if (!GlassUi.on || url.isNullOrEmpty() || url == shown) return
         shown = url
+        live = false
         load?.dispose()
         load = context.imageLoader.enqueue(ImageRequest.Builder(context).data(url).size(96).allowHardware(false)
-            .bitmapConfig(Bitmap.Config.ARGB_8888) // the app's usual 16-bit thumbnails would show bands here
-            .target { pic -> runCatching { set(pic.toBitmap(12, 7)) } }.build())
+            .bitmapConfig(Bitmap.Config.ARGB_8888)
+            .target { pic -> if (!live) runCatching { glow(edge(pic.toBitmap(W, H))) } }.build())
     }
 
-    private fun set(tiny: Bitmap) {
-        // Two smooth steps up hide the pixel grid.
-        glow = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(tiny, 40, 24, true), 128, 72, true)
+    fun follow(view: () -> View?) {
+        if (!GlassUi.on) return
+        video = view
+        if (isAttachedToWindow) { removeCallbacks(sample); post(sample) }
+    }
+
+    /** The colours along the bottom of the picture, evened out sideways. */
+    private fun edge(b: Bitmap): IntArray {
+        val raw = Array(N) { k ->
+            val sum = FloatArray(3)
+            var n = 0
+            for (x in k * W / N until (k + 1) * W / N) for (y in H - 3 until H) {
+                val p = b.getPixel(x, y)
+                sum[0] += p shr 16 and 255; sum[1] += p shr 8 and 255; sum[2] += p and 255
+                n++
+            }
+            FloatArray(3) { sum[it] / n }
+        }
+        return IntArray(N) { k ->
+            val l = raw[maxOf(k - 1, 0)]; val r = raw[minOf(k + 1, N - 1)]
+            val c = IntArray(3) { ((l[it] + 2 * raw[k][it] + r[it]) / 4).toInt() }
+            android.graphics.Color.rgb(c[0], c[1], c[2])
+        }
+    }
+
+    private fun glow(colors: IntArray) {
+        // Nothing worth redrawing for in a still scene.
+        val change = (0 until N).maxOf { k -> listOf(16, 8, 0).maxOf { s -> kotlin.math.abs((colors[k] shr s and 255) - (to[k] shr s and 255)) } }
+        if (change < 10) return
+        from = now.copyOf(); to = colors
         anim?.cancel()
         anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 450
-            addUpdateListener { strength = it.animatedValue as Float; invalidate() }
+            duration = 800
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                for (k in 0 until N) now[k] = androidx.core.graphics.ColorUtils.blendARGB(from[k] or BLACK, to[k], f)
+                tint(); invalidate()
+            }
             start()
         }
     }
 
-    private fun reach() = minOf(height * 0.75f, width * 1.1f)
+    private fun tint() {
+        light.shader = LinearGradient(0f, 0f, width.coerceAtLeast(1).toFloat(), 0f, now, null, Shader.TileMode.CLAMP)
+    }
+
+    private fun reach() = minOf(height.toFloat(), REACH_DP * resources.displayMetrics.density)
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        // How much black lies over the colours: mostly, then quickly all of it.
         fade.shader = LinearGradient(0f, 0f, 0f, reach().coerceAtLeast(1f),
-            intArrayOf(0x80000000.toInt(), 0xA6000000.toInt(), 0xFF000000.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(0xB8000000.toInt(), 0xD9000000.toInt(), 0xF2000000.toInt(), BLACK),
+            floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        tint()
     }
 
     override fun onDraw(c: Canvas) {
-        val g = glow ?: return
-        dst.set(0f, 0f, width.toFloat(), reach())
-        paint.alpha = (255 * strength).toInt()
-        c.drawBitmap(g, null, dst, paint)
-        c.drawRect(dst, fade)
+        if (to.all { it == 0 }) return
+        c.drawRect(0f, 0f, width.toFloat(), reach(), light)
+        c.drawRect(0f, 0f, width.toFloat(), reach(), fade)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (video != null) { removeCallbacks(sample); post(sample) }
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(sample)
         load?.dispose(); anim?.end()
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val N = 8
+        const val W = 32
+        const val H = 18
+        const val REACH_DP = 150f
+        const val BLACK = 0xFF000000.toInt()
     }
 }
