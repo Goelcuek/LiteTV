@@ -3,15 +3,7 @@ on: { push: { branches: ["probe-tv"] } }
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: node probe.js || true
-      - run: |
-          pip -q install 'yt-dlp[default]' 2>&1 | tail -1
-          for c in tv tv_downgraded android_vr web_safari; do
-            echo "== yt-dlp $c"
-            timeout 60 yt-dlp --js-runtimes node --extractor-args "youtube:player_client=$c" -f "bv*[height<=1080]" -g "https://www.youtube.com/watch?v=dQw4w9WgXcQ" > u.txt 2> e.txt || true
-            grep -E "WARN|ERR" e.txt | cut -c1-300 | head -5
-            u=$(head -1 u.txt); [ -n "$u" ] && { curl -s -o /dev/null -w "%{http_code}\n" -r 0-1023 "$u"; echo "$u" | sed -E 's/(sig|lsig|ip|ei|id)=[^&]*/\1=…/g' | cut -c1-900; }
-          done
+      - run: npm i --no-save --silent playwright-core@1.49.0 && node pot.js
