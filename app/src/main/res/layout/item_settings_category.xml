@@ -3,6 +3,7 @@
     style="@style/NavItem"
     android:layout_height="50dp"
     android:layout_marginBottom="4dp"
-    android:drawablePadding="18dp"
-    android:paddingEnd="6dp"
-    android:textSize="17sp" />
+    android:drawablePadding="14dp"
+    android:paddingStart="20dp"
+    android:paddingEnd="4dp"
+    android:textSize="16sp" />

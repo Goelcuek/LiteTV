@@ -106,11 +106,12 @@ object TvAuth {
     /** Step 2: ask once whether the code was entered. true = signed in; false = keep waiting. Blocking. */
     fun poll(c: Code): Boolean {
         val (id, secret) = client()
-        val (_, j) = send(
+        // A dropped connection while waiting is no reason to give up: the next try asks again.
+        val (code, j) = try { send(
             "https://www.youtube.com/o/oauth2/token",
             JSONObject().put("code", c.deviceCode).put("client_id", id)
                 .put("client_secret", secret).put("grant_type", GRANT_DEVICE), null,
-        )
+        ) } catch (e: IOException) { return false }
         val refresh = j.optString("refresh_token")
         if (refresh.isNotEmpty()) {
             prefs.edit().putString("refresh", refresh).apply()
@@ -120,7 +121,9 @@ object TvAuth {
             return true
         }
         when (val err = j.optString("error")) {
-            "", "authorization_pending", "slow_down" -> return false
+            "authorization_pending", "slow_down" -> return false
+            // No token and no reason: YouTube is busy (5xx, 429) or refused in a way worth showing.
+            "" -> if (code in 400..499 && code != 429 && code != 428) throw IOException("Sign-in failed (HTTP $code)") else return false
             "expired_token" -> throw IOException("The code expired. Try again.")
             "access_denied" -> throw IOException("Sign-in was declined.")
             else -> throw IOException("Sign-in failed: $err")

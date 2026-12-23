@@ -433,39 +433,45 @@ class SettingsActivity : ComponentActivity() {
 
     private fun signIn() {
         var job: kotlinx.coroutines.Job? = null
-        var quiet = false // dismissing a dialog ourselves shouldn't cancel the sign-in
+        // Closing a dialog ourselves mustn't cancel the sign-in. Android reports a dismissal a moment
+        // later, so these are set before closing and never reset.
+        var gotCode = false
+        var finished = false
         val dlg = dev.litetv.ui.GlassAlert.Builder(this).setTitle("Sign in")
             .setMessage("Getting a code from YouTube…")
             .setNegativeButton("Cancel", null)
-            .setOnDismissListener { if (!quiet) job?.cancel() }
+            .setOnDismissListener { if (!gotCode) job?.cancel() }
             .create()
         dlg.show()
+        var waiting: android.app.AlertDialog? = null
         job = lifecycleScope.launch {
             try {
                 val code = withContext(Dispatchers.IO) { TvAuth.start() }
                 val site = code.verifyUrl.removePrefix("https://").removePrefix("http://").removePrefix("www.")
-                quiet = true; dlg.dismiss(); quiet = false
+                gotCode = true; dlg.dismiss()
                 val wait = dev.litetv.ui.GlassAlert.Builder(this@SettingsActivity).setTitle("Sign in")
                     .setMessage("On your phone or computer, open\n\n$site\n\nand enter this code:\n\n${code.userCode}\n\nThis screen updates by itself once you're done.")
                     .setNegativeButton("Cancel", null)
-                    .setOnDismissListener { if (!quiet) job?.cancel() }
+                    .setOnDismissListener { if (!finished) job?.cancel() }
                     .create()
+                waiting = wait
                 wait.show()
                 while (System.currentTimeMillis() < code.expiresAt) {
                     kotlinx.coroutines.delay(code.intervalSec * 1000L)
                     if (withContext(Dispatchers.IO) { TvAuth.poll(code) }) {
-                        quiet = true; wait.dismiss()
+                        finished = true; wait.dismiss()
                         toast("Signed in" + (TvAuth.accountName?.let { " as $it" } ?: ""))
                         refresh()
                         return@launch
                     }
                 }
-                quiet = true; wait.dismiss()
+                finished = true; wait.dismiss()
                 toast("The code expired. Try again.")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                quiet = true; runCatching { dlg.dismiss() }
+                gotCode = true; finished = true
+                runCatching { dlg.dismiss() }; runCatching { waiting?.dismiss() }
                 dev.litetv.ui.GlassAlert.Builder(this@SettingsActivity).setTitle("Couldn't sign in")
                     .setMessage(e.message ?: e.javaClass.simpleName)
                     .setPositiveButton("OK", null).show()
