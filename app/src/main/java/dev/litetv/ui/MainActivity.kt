@@ -492,7 +492,7 @@ class MainActivity : ComponentActivity() {
         return lifecycleScope.launch {
             val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
             ensureActive()
-            if (recs.isEmpty()) recsAt = 0 // failed: try again next time
+            if (recs.isEmpty()) recsAt -= 4 * 60_000 // failed: may try again in a minute
             val hadNone = forYou.isEmpty()
             forYou = if (replace) Repo.forYou() else (forYou + recs).distinctBy { it.url }.take(90)
             if (forYou.isEmpty()) return@launch
