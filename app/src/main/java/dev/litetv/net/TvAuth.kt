@@ -44,6 +44,9 @@ object TvAuth {
         }
     }
 
+    /** How requests go out; tests put a pretend YouTube here. */
+    internal var send: (String, JSONObject, String?) -> Pair<Int, JSONObject> = { u, b, t -> postJson(u, b, t) }
+
     private fun postJson(url: String, body: JSONObject, bearer: String? = null): Pair<Int, JSONObject> {
         val rb = Request.Builder().url(url)
             .header("User-Agent", TvClient.USER_AGENT)
@@ -81,10 +84,10 @@ object TvAuth {
     /** Step 1: get a code to show. Blocking. */
     fun start(): Code {
         val (id, _) = client()
-        val (code, j) = postJson(
+        val (code, j) = send(
             "https://www.youtube.com/o/oauth2/device/code",
             JSONObject().put("client_id", id).put("device_id", deviceId())
-                .put("model_name", "ytlr::").put("scope", SCOPE),
+                .put("model_name", "ytlr::").put("scope", SCOPE), null,
         )
         if (code !in 200..299 || !j.has("device_code")) {
             // A stale cached client id gives 401: forget it so the next try re-reads it.
@@ -103,10 +106,10 @@ object TvAuth {
     /** Step 2: ask once whether the code was entered. true = signed in; false = keep waiting. Blocking. */
     fun poll(c: Code): Boolean {
         val (id, secret) = client()
-        val (_, j) = postJson(
+        val (_, j) = send(
             "https://www.youtube.com/o/oauth2/token",
             JSONObject().put("code", c.deviceCode).put("client_id", id)
-                .put("client_secret", secret).put("grant_type", GRANT_DEVICE),
+                .put("client_secret", secret).put("grant_type", GRANT_DEVICE), null,
         )
         val refresh = j.optString("refresh_token")
         if (refresh.isNotEmpty()) {
@@ -130,10 +133,10 @@ object TvAuth {
         val refresh = prefs.getString("refresh", null) ?: return null
         if (!force) access?.let { if (System.currentTimeMillis() < accessUntil) return it }
         val (id, secret) = client()
-        val (code, j) = postJson(
+        val (code, j) = send(
             "https://www.youtube.com/o/oauth2/token",
             JSONObject().put("refresh_token", refresh).put("client_id", id)
-                .put("client_secret", secret).put("grant_type", "refresh_token"),
+                .put("client_secret", secret).put("grant_type", "refresh_token"), null,
         )
         val tok = j.optString("access_token")
         if (tok.isEmpty()) {
@@ -158,7 +161,7 @@ object TvAuth {
         val ctx = JSONObject().put("client", JSONObject()
             .put("clientName", "TVHTML5").put("clientVersion", "5.20260901")
             .put("userAgent", TvClient.USER_AGENT))
-        val (_, j) = postJson(
+        val (_, j) = send(
             "https://www.youtube.com/youtubei/v1/account/accounts_list?prettyPrint=false",
             JSONObject().put("context", ctx).put("accountReadMask",
                 JSONObject().put("returnOwner", true).put("returnBrandAccounts", false)),

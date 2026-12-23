@@ -56,6 +56,50 @@ abstract class ScreensSmokeBase {
         Store.theme = 0
     }
 
+    /** The whole sign-in, with a pretend YouTube: code shown, a hiccup, approved on the phone, signed in. */
+    @Test fun signInFinishes() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        ctx.getSharedPreferences("account", 0).edit().clear()
+            .putString("client_id", "id").putString("client_secret", "secret").commit()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val real = dev.litetv.net.TvAuth.send
+        dev.litetv.net.TvAuth.send = { url, _, _ ->
+            when {
+                url.endsWith("/device/code") -> 200 to org.json.JSONObject(
+                    """{"device_code":"d","user_code":"ABC-DEF","verification_url":"https://www.google.com/device","interval":5,"expires_in":1800}""")
+                url.endsWith("/token") -> when (asked.incrementAndGet()) {
+                    1 -> 428 to org.json.JSONObject("""{"error":"authorization_pending"}""")
+                    2 -> throw java.io.IOException("Wi-Fi hiccup")
+                    else -> 200 to org.json.JSONObject("""{"access_token":"a","refresh_token":"r","expires_in":3600}""")
+                }
+                else -> 200 to org.json.JSONObject()
+            }
+        }
+        try {
+            for (theme in listOf(0, 1)) {
+                Store.theme = theme
+                asked.set(0)
+                dev.litetv.net.TvAuth.signOut()
+                ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+                    idle()
+                    sc.onActivity { a ->
+                        SettingsActivity::class.java.getDeclaredMethod("signIn").apply { isAccessible = true }.invoke(a)
+                    }
+                    var tries = 0
+                    while (!dev.litetv.net.TvAuth.signedIn && tries++ < 150) {
+                        Thread.sleep(20)
+                        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+                    }
+                    org.junit.Assert.assertTrue("theme $theme: asked ${asked.get()} times, never signed in", dev.litetv.net.TvAuth.signedIn)
+                }
+            }
+        } finally {
+            dev.litetv.net.TvAuth.send = real
+            dev.litetv.net.TvAuth.signOut()
+            Store.theme = 0
+        }
+    }
+
     @Suppress("unused")
     /** Opens and closes menus (list, single choice, buttons, custom view) in both themes. */
     @Test fun menus() {
