@@ -137,10 +137,14 @@ object Repo {
                         android.util.Log.w("Repo", "TV client fallback failed", fe)
                         throw e
                     }
-                // e.g. "made for kids" videos: the Android client (360p), then the TV client.
+                // e.g. "made for kids" videos: the TV client (HD), then the Android client (360p).
                 isFallbackCandidate(e) ->
-                    try { fallbackVideo(url, id) { KidsFallback.fetch(id) } } catch (fe: Exception) {
-                        try { fallbackVideo(url, id) { dev.litetv.net.TvClient.fetch(id) } } catch (te: Exception) { throw e }
+                    try { fallbackVideo(url, id) { dev.litetv.net.TvClient.fetch(id) } } catch (te: Exception) {
+                        android.util.Log.w("Repo", "TV client failed", te)
+                        stage = "Trying basic quality…"
+                        try { fallbackVideo(url, id) { KidsFallback.fetch(id) } } catch (fe: Exception) {
+                            throw FallbackFailed(e, te)
+                        }
                     }
                 else -> throw e
             }
@@ -156,6 +160,9 @@ object Repo {
         is ContentNotAvailableException -> true
         else -> e.message?.contains("UNPLAYABLE", ignoreCase = true) == true
     }
+
+    /** Every way to play it was refused; [tv] is what the TV-app request said. */
+    class FallbackFailed(val first: Exception, val tv: Exception) : Exception(first.message, first)
 
     private fun isBotCheck(e: Exception): Boolean =
         e is SignInConfirmNotBotException || e is ReCaptchaException ||
@@ -177,6 +184,12 @@ object Repo {
 
     /** Human-readable reason for a failure, shown in the player and on the details page. */
     fun friendlyError(e: Throwable): String = when (e) {
+        is FallbackFailed -> when {
+            e.tv.message?.contains("LOGIN_REQUIRED") == true && !dev.litetv.net.TvAuth.signedIn ->
+                "YouTube wants you to sign in before it plays this video (common for 'made for kids' videos).\n\n" +
+                    "Go to Settings → Account → Sign in, then try again."
+            else -> friendlyError(e.first).substringBefore("\n\n") + "\n\n" + e.tv.message.orEmpty()
+        }
         is AgeRestrictedContentException -> "This video is age-restricted and can't be watched without signing in."
         is GeographicRestrictionException -> "This video isn't available in your country."
         is PaidContentException -> "This is a paid or members-only video."

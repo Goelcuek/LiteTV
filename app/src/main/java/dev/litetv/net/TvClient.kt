@@ -8,7 +8,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
-import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import java.io.IOException
 import java.net.URLDecoder
 import java.security.SecureRandom
@@ -99,8 +98,8 @@ object TvClient {
 
     private fun fetch(videoId: String, bearer: String?): KidsFallback.Result {
         val cpn = randomString(16)
-        val vd0 = visitorData()
-        val sts = runCatching { YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId) }.getOrNull()
+        val vd0 = runCatching { PlayerJs.info().visitorData }.getOrNull() ?: visitorData()
+        val sts = runCatching { PlayerJs.signatureTimestamp() }.getOrNull()
         val playback = JSONObject().put("html5Preference", "HTML5_PREF_WANTS")
         if (sts != null) playback.put("signatureTimestamp", sts)
         val body = JSONObject()
@@ -119,47 +118,63 @@ object TvClient {
         }
         val sd = resp.optJSONObject("streamingData") ?: throw IOException("No streams in TV response")
 
-        fun urlOf(f: JSONObject): String? {
-            var url = f.optString("url")
-            if (url.isEmpty()) {
+        // Collect every stream, then unscramble all signatures and n values in one solver run.
+        dev.litetv.data.Repo.stage = "Unlocking the video…"
+        class Raw(val f: JSONObject, val base: String, val s: String?, val sp: String, val n: String?)
+        fun raw(f: JSONObject): Raw? {
+            var base = f.optString("url")
+            var sig: String? = null
+            var sp = "signature"
+            if (base.isEmpty()) {
                 val cipher = f.optString("signatureCipher").ifEmpty { f.optString("cipher") }
                 if (cipher.isEmpty()) return null
                 val params = cipher.split("&").associate {
                     val kv = it.split("=", limit = 2)
                     kv[0] to URLDecoder.decode(kv.getOrElse(1) { "" }, "UTF-8")
                 }
-                val base = params["url"] ?: return null
-                val s = params["s"] ?: return null
-                val sp = params["sp"] ?: "signature"
-                url = base + "&" + sp + "=" +
-                    (runCatching { YoutubeJavaScriptPlayerManager.deobfuscateSignature(videoId, s) }.getOrNull() ?: return null)
+                base = params["url"] ?: return null
+                sig = params["s"] ?: return null
+                sp = params["sp"] ?: "signature"
             }
-            url = runCatching {
-                YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
-            }.getOrDefault(url)
+            val n = Regex("[?&]n=([^&]+)").find(base)?.groupValues?.get(1)?.let { URLDecoder.decode(it, "UTF-8") }
+            return Raw(f, base, sig, sp, n)
+        }
+        val muxedRaw = (sd.optJSONArray("formats") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { raw(a.getJSONObject(it)) } }
+        val adaptiveRaw = (sd.optJSONArray("adaptiveFormats") ?: JSONArray()).let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.filter { f ->
+                // Skip extra dubbed audio tracks and live-only (OTF) streams.
+                val track = f.optJSONObject("audioTrack")
+                (track == null || track.optBoolean("audioIsDefault", true)) && f.optString("type") != "FORMAT_STREAM_TYPE_OTF"
+            }.mapNotNull { raw(it) }
+        }
+        val all = muxedRaw + adaptiveRaw
+        var solveErr: Throwable? = null
+        val (sigMap, nMap) = runCatching {
+            PlayerJs.solve(all.mapNotNull { it.s }, all.mapNotNull { it.n })
+        }.onFailure { solveErr = it; android.util.Log.w("TvClient", "Solver failed", it) }
+            .getOrDefault(emptyMap<String, String>() to emptyMap())
+
+        fun urlOf(r: Raw): String? {
+            var url = r.base
+            if (r.s != null) url += "&" + r.sp + "=" + java.net.URLEncoder.encode(sigMap[r.s] ?: return null, "UTF-8")
+            if (r.n != null) {
+                // Without a solved n, YouTube throttles the stream to a crawl, so it's unusable.
+                val solved = nMap[r.n] ?: return null
+                url = url.replace(Regex("([?&])n=[^&]+"), "$1n=" + java.net.URLEncoder.encode(solved, "UTF-8"))
+            }
             if (!url.contains("&cpn=")) url += "&cpn=$cpn"
             return url
         }
 
-        val muxed = mutableListOf<KidsFallback.Format>()
+        val muxed = muxedRaw.mapNotNull { r ->
+            urlOf(r)?.let { KidsFallback.Format(it, r.f.optInt("height"), r.f.optString("mimeType"), r.f.optInt("bitrate")) }
+        }.toMutableList()
         val video = mutableListOf<KidsFallback.Format>()
         val audio = mutableListOf<KidsFallback.Format>()
-        val formats = sd.optJSONArray("formats") ?: JSONArray()
-        for (i in 0 until formats.length()) {
-            val f = formats.getJSONObject(i)
-            val u = urlOf(f) ?: continue
-            muxed += KidsFallback.Format(u, f.optInt("height"), f.optString("mimeType"), f.optInt("bitrate"))
-        }
-        val adaptive = sd.optJSONArray("adaptiveFormats") ?: JSONArray()
-        for (i in 0 until adaptive.length()) {
-            val f = adaptive.getJSONObject(i)
-            val mime = f.optString("mimeType")
-            // Skip extra dubbed audio tracks other than the original/default one.
-            val track = f.optJSONObject("audioTrack")
-            if (track != null && !track.optBoolean("audioIsDefault", true)) continue
-            if (f.optString("type") == "FORMAT_STREAM_TYPE_OTF") continue
-            val u = urlOf(f) ?: continue
-            val fmt = KidsFallback.Format(u, f.optInt("height"), mime, f.optInt("bitrate"))
+        for (r in adaptiveRaw) {
+            val u = urlOf(r) ?: continue
+            val mime = r.f.optString("mimeType")
+            val fmt = KidsFallback.Format(u, r.f.optInt("height"), mime, r.f.optInt("bitrate"))
             when {
                 mime.startsWith("video/") -> video += fmt
                 mime.startsWith("audio/") -> audio += fmt
@@ -208,7 +223,8 @@ object TvClient {
             audioOnly = audio.sortedByDescending { it.bitrate },
         ).also {
             if (it.muxed.isEmpty() && it.hlsUrl == null && (it.videoOnly.isEmpty() || it.audioOnly.isEmpty()))
-                throw IOException("TV client found no playable formats")
+                throw IOException("TV client found no playable formats (${all.size} streams, sts=$sts, " +
+                    "solved s=${sigMap.size} n=${nMap.size}${solveErr?.let { ", solver: " + it.message } ?: ""})")
         }
     }
 }

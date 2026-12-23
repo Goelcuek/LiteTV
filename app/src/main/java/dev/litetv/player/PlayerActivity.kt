@@ -467,7 +467,7 @@ open class PlayerActivity : ComponentActivity() {
                 captionsBtn.visibility = if (v.subtitles.isNotEmpty()) View.VISIBLE else View.GONE
                 if (subtitle == null || v.subtitles.none { it.url == subtitle?.url }) subtitle = autoSubtitle(v)
                 updateCaptionsLabel()
-                if (v.fallback != null) toast("Limited by YouTube: playing this video in basic quality (360p)")
+                if (v.fallback != null && v.fallback.videoOnly.isEmpty() && !v.live) toast("Limited by YouTube: playing this video in basic quality (360p)")
                 // Speed remembered for this channel (if any).
                 speed = Store.speedFor(v.uploaderUrl) ?: 1f
                 player?.setPlaybackSpeed(speed)

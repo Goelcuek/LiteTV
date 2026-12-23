@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:">
+<script>
+// LiteTVSolver is the app's bridge: it hands over the inputs and takes the answer, nothing else.
+// The scripts run in a worker, which has neither the bridge nor the network.
+function run(id) {
+  try {
+    var done = "\nonmessage = function (e) { var r; try { r = { ok: ltvSolve(JSON.parse(e.data[0]), e.data[1], e.data[2]) }; }" +
+      " catch (x) { r = { err: String(x && x.stack || x) }; } postMessage(r); };";
+    var url = URL.createObjectURL(new Blob([LiteTVSolver.scripts(), done], { type: 'text/javascript' }));
+    var w = new Worker(url);
+    var end = function (ok, err) { w.terminate(); URL.revokeObjectURL(url); LiteTVSolver.result(id, ok || '', err || ''); };
+    w.onmessage = function (e) { end(e.data.ok, e.data.err); };
+    w.onerror = function (e) { end('', 'Worker: ' + (e.message || 'failed to start')); };
+    w.postMessage([LiteTVSolver.requests(), LiteTVSolver.player(), LiteTVSolver.preprocessed()]);
+  } catch (x) { LiteTVSolver.result(id, '', String(x)); }
+}
+</script>
