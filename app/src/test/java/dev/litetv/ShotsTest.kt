@@ -127,6 +127,16 @@ abstract class ShotsBase(private val device: String) {
                 if (device == "phone") l.scrollBy(0, 500)
                 else { l.findViewById<View?>(R.id.thumb)?.let { t -> generateSequence(t) { it.parent as? View }.firstOrNull { it.isFocusable }?.let { it.isFocusableInTouchMode = true; it.requestFocus() } }; idle(); idle() }
                 shot(a, "$n-home")
+                a.findViewById<dev.litetv.ui.GlassFrameLayout?>(R.id.nav_glass)?.tabLens?.let { lens ->
+                    // The lens held halfway between two tabs.
+                    val bar = a.findViewById<View>(R.id.nav_glass)
+                    lens.withoutShader = true
+                    val step = bar.width / 5f
+                    for ((act, x) in listOf(0 to step / 2, 2 to step / 2 + 40, 2 to step / 2 + 40 + step * 1.5f))
+                        android.view.MotionEvent.obtain(0, 0, act, x, bar.height / 2f, 0).let { bar.dispatchTouchEvent(it); it.recycle() }
+                    shot(a, "$n-lens")
+                    log("lens at ${lens.motion.position} lift ${lens.motion.liftX} glass ${lens.motion.glassPresence}")
+                }
             } }
             val shorts = titles.mapIndexed { i, t -> Card(type = Card.VIDEO, url = "https://www.youtube.com/watch?v=%011d".format(i + 50),
                 title = t, channelName = "Channel ${'A' + i}", views = 1_200_000L * (i + 1), short = true, thumb = "https://x/s$i.jpg") }

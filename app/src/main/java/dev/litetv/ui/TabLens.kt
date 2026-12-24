@@ -43,6 +43,9 @@ class TabLens(
 ) : View(context) {
 
     val motion = PillMotion()
+
+    /** Screenshot tests: draw everything but the bending on Android 12, which has no shaders. */
+    internal var withoutShader = false
     private val d = resources.displayMetrics.density
     private val over = (OVER_DP * d).toInt()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -180,7 +183,7 @@ class TabLens(
         val x = cx - w / 2
         val y = cy - h / 2
 
-        val glass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        val glass = Build.VERSION.SDK_INT >= (if (withoutShader) Build.VERSION_CODES.S else Build.VERSION_CODES.TIRAMISU) &&
             c.isHardwareAccelerated && !GlassPainter.capturing && !m.isFlat
         if (!glass) {
             fill.color = FILL
@@ -199,11 +202,11 @@ class TabLens(
         c.clipPath(shape)
         refract(c, x, y, w, h, r)
         c.restore()
-        if (rimLeft > 0.01f) shine(c, x, y, w, h, r, rimLeft)
+        if (rimLeft > 0.01f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) shine(c, x, y, w, h, r, rimLeft)
     }
 
     /** The page, the bar's own glass, the fill and the tabs, seen through the lens. */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    @RequiresApi(Build.VERSION_CODES.S)
     private fun refract(c: Canvas, x: Float, y: Float, w: Float, h: Float, r: Float) {
         val n = (node as? RenderNode) ?: RenderNode("tab-lens").also { node = it }
         val pad = 8 * d
@@ -235,7 +238,7 @@ class TabLens(
         }
         val depth = LENS_DP * d * motion.glassPresence
         val amount = BEND_DP * d * motion.material
-        n.setRenderEffect(if (depth < 0.5f || amount < 0.5f) null else {
+        n.setRenderEffect(if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || depth < 0.5f || amount < 0.5f) null else {
             val s = (lens as? RuntimeShader) ?: RuntimeShader(GlassPainter.REFRACTION_DISPERSION).also { lens = it }
             s.setFloatUniform("size", w, h)
             s.setFloatUniform("offset", -pad, -pad)
