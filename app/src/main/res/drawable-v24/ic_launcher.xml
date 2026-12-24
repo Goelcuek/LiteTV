@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LiteTV icon: the glass drop on a dark violet tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:pathData="M13,1h22a12,12 0,0 1,12 12v22a12,12 0,0 1,-12 12h-22a12,12 0,0 1,-12 -12v-22a12,12 0,0 1,12 -12z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="0" android:endX="44" android:endY="48">
+                <item android:offset="0" android:color="#FF3A2B6B" />
+                <item android:offset="1" android:color="#FF120F22" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M13,1h22a12,12 0,0 1,12 12v22a12,12 0,0 1,-12 12h-22a12,12 0,0 1,-12 -12v-22a12,12 0,0 1,12 -12z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="16" android:centerY="14" android:gradientRadius="26">
+                <item android:offset="0" android:color="#4D7A6BFF" />
+                <item android:offset="1" android:color="#007A6BFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:scaleX="0.78" android:scaleY="0.78" android:translateX="3.6" android:translateY="6.4">
+    <path android:pathData="M14,9.6C14,6.6 17.3,4.7 19.9,6.3L40.1,19.4C42.4,20.9 42.4,24.3 40.1,25.8L19.9,38.9C17.3,40.5 14,38.6 14,35.6Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="14" android:startY="6" android:endX="40" android:endY="39">
+                <item android:offset="0" android:color="#FF7FE0FF" />
+                <item android:offset="0.55" android:color="#FF7A6BFF" />
+                <item android:offset="1" android:color="#FFFF5FA8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+    <group android:scaleX="0.78" android:scaleY="0.78" android:translateX="3.6" android:translateY="6.4">
+    <path android:pathData="M17,11.5C17,9.9 18.8,8.9 20.2,9.8L32.2,17.4C33.1,18 32.8,19.4 31.7,19.5L18.6,21C17.7,21.1 17,20.4 17,19.6Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="9" android:endX="0" android:endY="21">
+                <item android:offset="0" android:color="#BFFFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+</vector>

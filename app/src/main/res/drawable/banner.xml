@@ -1,6 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LiteTV app tile for TVs: the glass drop and the name (lettering: Outfit, SIL Open Font License). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
-    <path android:fillColor="#0F0F0F" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#FF3D3D" android:pathData="M110,50h100a14,14 0,0 1,14 14v52a14,14 0,0 1,-14 14h-100a14,14 0,0 1,-14 -14v-52a14,14 0,0 1,14 -14z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M148,68L178,90L148,112Z" />
+    <path android:fillColor="#FF120E24" android:pathData="M0,0h320v180h-320z" />
+    <group android:scaleX="2.05" android:scaleY="2.05" android:translateX="20" android:translateY="43.5">
+    <path android:fillColor="#FF7A6BFF" android:pathData="M14,9.6C14,6.6 17.3,4.7 19.9,6.3L40.1,19.4C42.4,20.9 42.4,24.3 40.1,25.8L19.9,38.9C17.3,40.5 14,38.6 14,35.6Z" />
+    </group>
+    <group android:scaleX="2.05" android:scaleY="2.05" android:translateX="20" android:translateY="43.5">
+    <path android:fillColor="#59FFFFFF" android:pathData="M17,11.5C17,9.9 18.8,8.9 20.2,9.8L32.2,17.4C33.1,18 32.8,19.4 31.7,19.5L18.6,21C17.7,21.1 17,20.4 17,19.6Z" />
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M145.6 107V71.85H152.4V100.95H168.5V107ZM172.7 107V82.85H179.3V107ZM176 78.95Q174.4 78.95 173.35 77.88Q172.3 76.8 172.3 75.2Q172.3 73.65 173.35 72.55Q174.4 71.45 176 71.45Q177.65 71.45 178.68 72.55Q179.7 73.65 179.7 75.2Q179.7 76.8 178.68 77.88Q177.65 78.95 176 78.95ZM188.65 107V88.6H183V82.85H188.65V72.8H195.2V82.85H200.85V88.6H195.2V107ZM216.1 107.5Q212.3 107.5 209.35 105.88Q206.4 104.25 204.68 101.4Q202.95 98.55 202.95 94.9Q202.95 91.3 204.63 88.47Q206.3 85.65 209.2 83.97Q212.1 82.3 215.65 82.3Q219.15 82.3 221.83 83.88Q224.5 85.45 226.03 88.18Q227.55 90.9 227.55 94.35Q227.55 95 227.48 95.67Q227.4 96.35 227.2 97.2L209.55 97.25Q209.75 98 210.1 98.6Q210.9 100.25 212.45 101.12Q214 102 216.05 102Q217.9 102 219.4 101.38Q220.9 100.75 222 99.5L225.85 103.35Q224.1 105.4 221.58 106.45Q219.05 107.5 216.1 107.5ZM209.55 92.35 221.25 92.3Q221.05 91.45 220.75 90.75Q220.05 89.3 218.78 88.53Q217.5 87.75 215.65 87.75Q213.7 87.75 212.25 88.62Q210.8 89.5 210.05 91.05Q209.75 91.65 209.55 92.35Z" />
+    <path android:fillColor="#FFFF7DB8" android:pathData="M242 107V77.9H230.8V71.85H260.05V77.9H248.85V107ZM276 107 262.15 71.85H269.5L278.8 96.55L288.15 71.85H295.4L281.4 107Z" />
 </vector>

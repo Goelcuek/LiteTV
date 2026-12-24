@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LiteTV mark in the TV menu: the glass drop. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <group android:scaleX="1" android:scaleY="1" android:translateX="-3" android:translateY="1.4">
+    <path android:pathData="M14,9.6C14,6.6 17.3,4.7 19.9,6.3L40.1,19.4C42.4,20.9 42.4,24.3 40.1,25.8L19.9,38.9C17.3,40.5 14,38.6 14,35.6Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="14" android:startY="6" android:endX="40" android:endY="39">
+                <item android:offset="0" android:color="#FF7FE0FF" />
+                <item android:offset="0.55" android:color="#FF7A6BFF" />
+                <item android:offset="1" android:color="#FFFF5FA8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+    <group android:scaleX="1" android:scaleY="1" android:translateX="-3" android:translateY="1.4">
+    <path android:pathData="M17,11.5C17,9.9 18.8,8.9 20.2,9.8L32.2,17.4C33.1,18 32.8,19.4 31.7,19.5L18.6,21C17.7,21.1 17,20.4 17,19.6Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="9" android:endX="0" android:endY="21">
+                <item android:offset="0" android:color="#BFFFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    </group>
+</vector>
