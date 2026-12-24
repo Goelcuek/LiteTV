@@ -385,7 +385,7 @@ class SettingsActivity : ComponentActivity() {
             Section("Your stats", "How much you watch, and what. Counted on this device only.", R.drawable.ic_stats) {
                 listOf(
                     Action("Open your stats", "This week, days in a row and your top channels.") {
-                        startActivity(Intent(this, StatsActivity::class.java))
+                        startActivity(android.content.Intent(this, StatsActivity::class.java))
                     },
                     Action("Clear stats", "Starts counting from zero.") {
                         confirm("Clear your stats?", "Your history stays.") { dev.litetv.data.WatchClock.clear(); toast("Stats cleared") }
