@@ -163,7 +163,12 @@ class GlassPainter(private val host: View) {
     fun draw(c: Canvas) {
         val w = host.width
         val h = host.height
-        if (!on || w == 0 || h == 0 || recording || capturing) return
+        if (recording || capturing) {
+            // Drawn as part of another glass's backdrop: draw again properly in the next frame.
+            drawnAt[0] = Int.MIN_VALUE
+            return
+        }
+        if (!on || w == 0 || h == 0) return
         val glassLive = live() && c.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         if (fadeOut) {
             if (fadeFor != h) {
