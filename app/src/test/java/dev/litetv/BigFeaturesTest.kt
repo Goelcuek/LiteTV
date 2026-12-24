@@ -203,4 +203,19 @@ class BigFeaturesTest {
         dev.litetv.ui.FrameMeter.update(a)
         assertNull(a.window.decorView.findViewById<View?>(R.id.frame_meter))
     }
+
+    /** Android 15: the lists themselves ask for the high rate, and stop asking when it's turned off. */
+    @Test @Config(sdk = [35]) fun listsAskForHighRate() {
+        val a = Robolectric.buildActivity(dev.litetv.ui.MainActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val list = a.findViewById<View>(R.id.list)
+        dev.litetv.ui.Device.fastestRefresh(a)
+        assertFalse(a.window.isFrameRatePowerSavingsBalanced)
+        assertEquals(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH, list.requestedFrameRate)
+        Store.highRefresh = false
+        dev.litetv.ui.Device.fastestRefresh(a)
+        assertTrue(a.window.isFrameRatePowerSavingsBalanced)
+        assertEquals(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT, list.requestedFrameRate)
+        Store.highRefresh = true
+    }
 }
