@@ -149,6 +149,7 @@ class TabLens(
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 motion.dragTo(at)
+                run()
                 if (at.roundToInt() != ticked) {
                     ticked = at.roundToInt()
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -394,7 +395,7 @@ class PillMotion {
 
     private fun calm() { squash = 0.0; force = 0.0; direction = 0.0; eased = 0.0; trail.clear() }
 
-    /** One frame; false once everything has settled. */
+    /** One frame; false once everything has settled, or is held still. */
     fun tick(dt: Double): Boolean {
         clock += dt
         var arrived = true
@@ -431,9 +432,13 @@ class PillMotion {
 
         val settled = !travelling && !dragging && down && abs(squash) < 0.0005 && handover >= 1.0
         if (settled) calm()
+        // Held still by a finger: nothing changes until it moves again ([dragTo]).
+        val held = dragging && abs(dragTarget - drag) < 0.001 && lx.x == up && ly.x == up && mat.x == up &&
+            abs(squash) < 0.0005 && handover == flat
+        if (held) { drag = dragTarget; travel.x = drag; calm() }
         publish()
         isFlat = settled
-        return !settled
+        return !settled && !held
     }
 
     /** Average acceleration over the last 0.3 s, as a gentle deformation of at most 12%. */

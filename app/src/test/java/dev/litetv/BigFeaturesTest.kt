@@ -233,7 +233,9 @@ class BigFeaturesTest {
         assertTrue("stretch $stretch", stretch > 0.005f && stretch <= 0.12f)
         assertTrue(m.isFlat); assertEquals(3f, m.position, 0f); assertEquals(0f, m.liftX, 0f); assertEquals(0f, m.glassPresence, 0f)
         // A drag that ends where it began comes back down too.
-        m.startDrag(); m.dragTo(1.2f); repeat(60) { m.tick(1 / 120.0) }
+        m.startDrag(); m.dragTo(1.2f); frames = 0
+        while (m.tick(1 / 120.0)) assertTrue("held still, yet never rests", ++frames < 600)
+        assertFalse(m.isFlat); assertEquals(1f, m.glassPresence, 0f)
         assertEquals(1.2f, m.position, 0.02f)
         m.release(3); frames = 0
         while (m.tick(1 / 120.0)) assertTrue(++frames < 360)
