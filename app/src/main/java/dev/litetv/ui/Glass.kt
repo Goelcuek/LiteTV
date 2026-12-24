@@ -80,6 +80,27 @@ class GlassPainter(private val host: View) {
     /** Chromatic aberration: how far red and blue split apart where the glass bends (0 = none). */
     var dispersion = 0.35f
 
+    /** How bright the lit rim is (0..255) and how tightly the light gathers at the lit corners. */
+    var rimAlpha = 128
+    var rimFalloff = 1f
+
+    /** Soft light over the upper half and a hint of it along the bottom, like a curved surface. */
+    var gloss = false
+    private val glossPaint = Paint()
+    private var glossFor = 0
+
+    /**
+     * What's behind only changes when it says so (see [Reflections]): redraw when the glass has
+     * moved, not with every frame of the playing video.
+     */
+    var still = false
+    private val drawnAt = intArrayOf(Int.MIN_VALUE, 0)
+
+    private fun movedSinceDrawn(): Boolean {
+        host.getLocationInWindow(pos)
+        return pos[0] != drawnAt[0] || pos[1] != drawnAt[1]
+    }
+
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private var sheenFor = 0
 
@@ -100,7 +121,7 @@ class GlassPainter(private val host: View) {
      * extra frames (the window is already about to draw), so an idle screen costs nothing.
      */
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        if (on && live()) host.invalidate()
+        if (on && live() && (!still || movedSinceDrawn())) host.invalidate()
         moved = false
         true
     }
@@ -176,6 +197,14 @@ class GlassPainter(private val host: View) {
             }
             c.drawRect(0f, 0f, w.toFloat(), h * 0.6f, sheen)
         }
+        if (gloss && glassLive) {
+            if (glossFor != h) {
+                glossFor = h
+                glossPaint.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(0x17FFFFFF, 0x05FFFFFF, 0x00FFFFFF, 0x0AFFFFFF), floatArrayOf(0f, 0.45f, 0.8f, 1f), Shader.TileMode.CLAMP)
+            }
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glossPaint)
+        }
         if (rim && glassLive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             drawHighlight(c, w, h)
         } else if (rim) {
@@ -207,7 +236,6 @@ class GlassPainter(private val host: View) {
             style = Paint.Style.STROKE
             strokeWidth = kotlin.math.ceil(0.5f * d) * 2f // half of it falls outside and is clipped
             blendMode = android.graphics.BlendMode.PLUS
-            alpha = 128
             maskFilter = android.graphics.BlurMaskFilter(0.25f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
         }.also { hiPaint = it }
         if (key != hiFor) {
@@ -217,9 +245,10 @@ class GlassPainter(private val host: View) {
             sh.setFloatUniform("cornerRadii", floatArrayOf(r, r, r, r))
             sh.setColorUniform("color", android.graphics.Color.WHITE)
             sh.setFloatUniform("angle", (45.0 * Math.PI / 180.0).toFloat())
-            sh.setFloatUniform("falloff", 1f)
+            sh.setFloatUniform("falloff", rimFalloff)
             p.shader = sh
         }
+        p.alpha = rimAlpha
         c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, p)
     }
 
@@ -229,6 +258,7 @@ class GlassPainter(private val host: View) {
         GlassEdgeEffectFactory.guard(src) // lists added since the last frame too (cheap tree walk)
         val n = (node as? RenderNode) ?: RenderNode("glass").also { node = it }
         host.getLocationInWindow(pos)
+        drawnAt[0] = pos[0]; drawnAt[1] = pos[1]
         src.getLocationInWindow(srcPos)
         val pad = PAD_DP * d // extra around the glass for the blur and the lens to sample
         val nw = ((w + 2 * pad) * SCALE).toInt().coerceAtLeast(1)

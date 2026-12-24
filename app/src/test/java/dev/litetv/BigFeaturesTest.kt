@@ -163,4 +163,19 @@ class BigFeaturesTest {
         assertTrue("brightness ${a.window.attributes.screenBrightness}", a.window.attributes.screenBrightness > 0.4f)
         assertNull(filled)
     }
+
+    /** Text on the glass is white: whatever the video shows, the light behind it stays dark enough. */
+    @Test fun reflectionsStayReadable() {
+        val white = dev.litetv.ui.Reflections.tame(0xFFFFFFFF.toInt())
+        assertTrue("too bright: ${Integer.toHexString(white)}", (white and 255) < 130)
+        val dark = dev.litetv.ui.Reflections.tame(0xFF141414.toInt())
+        assertTrue("dark scenes should still light the glass", (dark and 255) > 0x14)
+        // Drawing it, before and after there's a picture, must not fail.
+        val v = dev.litetv.ui.Reflections(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        v.layout(0, 0, 400, 600)
+        val c = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(400, 600, android.graphics.Bitmap.Config.ARGB_8888))
+        v.draw(c)
+        v.show(android.graphics.Bitmap.createBitmap(32, 18, android.graphics.Bitmap.Config.ARGB_8888))
+        v.draw(c)
+    }
 }

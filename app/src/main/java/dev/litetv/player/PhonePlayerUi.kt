@@ -56,6 +56,7 @@ class PhonePlayerUi(
     private val list = RecyclerView(a)
     private val cards = CardAdapter({ hooks.play(it) }, { Nav.menu(a, it) })
     private val ambient = dev.litetv.ui.AmbientView(a)
+    private val reflections = dev.litetv.ui.Reflections(a)
     private var video: Video? = null
     private var expanded = false
     private var cutoutTop = 0
@@ -77,7 +78,10 @@ class PhonePlayerUi(
         list.setPadding(0, 0, 0, (24 * d).toInt())
         list.adapter = ConcatAdapter(HeaderAdapter(), cards)
         area.background = dev.litetv.ui.Device.themed(a, R.attr.ltPageBg)
+        ambient.strong = true
         area.addView(ambient, FrameLayout.LayoutParams(-1, -1))
+        area.addView(reflections, FrameLayout.LayoutParams(-1, -1))
+        ambient.reflections = reflections
         ambient.follow { hooks.videoView() }
         area.addView(list, FrameLayout.LayoutParams(-1, -1))
         root.addView(area, root.childCount - 1) // below the audio-only dim layer
@@ -104,6 +108,11 @@ class PhonePlayerUi(
         dev.litetv.ui.Device.scaleButtons(
             dev.litetv.ui.Device.playerScale(), v<View>(R.id.pi_likes).parent as View, v(R.id.pi_subscribe),
         )
+        // After sizing: the buttons and cards under the video become glass that mirrors it.
+        val chips = v<View>(R.id.pi_likes).parent as ViewGroup
+        (0 until chips.childCount).map { chips.getChildAt(it) }.forEach { reflections.glaze(it, 0f, 10f) }
+        reflections.glaze(v(R.id.pi_desc), 22f, 16f)
+        reflections.glaze(v(R.id.pi_comments), 22f, 16f)
         applyOrientation()
     }
 

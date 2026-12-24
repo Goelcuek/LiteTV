@@ -147,6 +147,12 @@ class AmbientView @JvmOverloads constructor(
     private val light = Paint().apply { isDither = true }
     private val fade = Paint().apply { isDither = true }
 
+    /** The phone player: the light is stronger and reaches further down the page. */
+    var strong = false
+
+    /** Glass on the page that mirrors the picture. */
+    var reflections: Reflections? = null
+
     private var video: (() -> View?)? = null
     private var live = false
     private val frame by lazy { Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888) }
@@ -157,7 +163,7 @@ class AmbientView @JvmOverloads constructor(
                 frame.eraseColor(0)
                 t.getBitmap(frame)
                 // Still transparent: no frame has been drawn yet.
-                if (android.graphics.Color.alpha(frame.getPixel(W / 2, H / 2)) != 0) { live = true; glow(edge(frame)) }
+                if (android.graphics.Color.alpha(frame.getPixel(W / 2, H / 2)) != 0) { live = true; take(frame) }
             }
             postDelayed(this, 1000)
         }
@@ -171,13 +177,18 @@ class AmbientView @JvmOverloads constructor(
         load?.dispose()
         load = context.imageLoader.enqueue(ImageRequest.Builder(context).data(url).size(96).allowHardware(false)
             .bitmapConfig(Bitmap.Config.ARGB_8888)
-            .target { pic -> if (!live) runCatching { glow(edge(pic.toBitmap(W, H))) } }.build())
+            .target { pic -> if (!live) runCatching { take(pic.toBitmap(W, H)) } }.build())
     }
 
     fun follow(view: () -> View?) {
         if (!GlassUi.on) return
         video = view
         if (isAttachedToWindow) { removeCallbacks(sample); post(sample) }
+    }
+
+    private fun take(b: Bitmap) {
+        glow(edge(b))
+        reflections?.show(b)
     }
 
     /** The colours along the bottom of the picture, evened out sideways. */
@@ -195,7 +206,8 @@ class AmbientView @JvmOverloads constructor(
         return IntArray(N) { k ->
             val l = raw[maxOf(k - 1, 0)]; val r = raw[minOf(k + 1, N - 1)]
             val c = IntArray(3) { ((l[it] + 2 * raw[k][it] + r[it]) / 4).toInt() }
-            android.graphics.Color.rgb(c[0], c[1], c[2])
+            val rgb = android.graphics.Color.rgb(c[0], c[1], c[2])
+            if (strong) Reflections.tame(rgb) else rgb
         }
     }
 
@@ -220,11 +232,14 @@ class AmbientView @JvmOverloads constructor(
         light.shader = LinearGradient(0f, 0f, width.coerceAtLeast(1).toFloat(), 0f, now, null, Shader.TileMode.CLAMP)
     }
 
-    private fun reach() = minOf(height.toFloat(), REACH_DP * resources.displayMetrics.density)
+    private fun reach() = minOf(height.toFloat(), (if (strong) STRONG_REACH_DP else REACH_DP) * resources.displayMetrics.density)
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         // How much black lies over the colours: mostly, then quickly all of it.
-        fade.shader = LinearGradient(0f, 0f, 0f, reach().coerceAtLeast(1f),
+        fade.shader = if (strong) LinearGradient(0f, 0f, 0f, reach().coerceAtLeast(1f),
+            intArrayOf(0x73000000, 0x94000000.toInt(), 0xBA000000.toInt(), 0xDE000000.toInt(), 0xF5000000.toInt(), BLACK),
+            floatArrayOf(0f, 0.15f, 0.35f, 0.6f, 0.82f, 1f), Shader.TileMode.CLAMP)
+        else LinearGradient(0f, 0f, 0f, reach().coerceAtLeast(1f),
             intArrayOf(0xB8000000.toInt(), 0xD9000000.toInt(), 0xF2000000.toInt(), BLACK),
             floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
         tint()
@@ -252,6 +267,108 @@ class AmbientView @JvmOverloads constructor(
         const val W = 32
         const val H = 18
         const val REACH_DP = 150f
+        const val STRONG_REACH_DP = 340f
         const val BLACK = 0xFF000000.toInt()
+    }
+}
+
+/**
+ * What the phone player's glass reflects: a soft mirror image of the video plus two faint bands of
+ * window light. It is never drawn on the page itself (it's invisible); only glass that has it as
+ * its source shows it, so the page stays calm. It stays put while the page scrolls, so the light
+ * glides through the glass.
+ */
+class Reflections(context: android.content.Context) : View(context) {
+    private val glasses = ArrayList<View>()
+    private var old: Bitmap? = null
+    private var now: Bitmap? = null
+    private var mix = 1f
+    private var last = IntArray(COLS * ROWS)
+    private var anim: android.animation.ValueAnimator? = null
+    private val pic = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    private val shade = Paint()
+    private val window = Paint()
+    private val dst = android.graphics.RectF()
+
+    init { visibility = INVISIBLE }
+
+    /** Makes [view] a piece of glass that catches this light. Does nothing where glass can't be live. */
+    fun glaze(view: View, radiusDp: Float, lensDp: Float) {
+        val g = GlassUi.wrap(view, this, radiusDp, tint = 0x660A0A0E, blurDp = 6f, lensDp = lensDp) ?: return
+        g.glass.apply { still = true; gloss = true; rimAlpha = 225; rimFalloff = 2.2f; dispersion = 0.5f }
+        glasses += g
+    }
+
+    fun show(b: Bitmap) {
+        // A handful of soft colour fields, not a picture: nothing recognisable to distract from the text.
+        val cells = IntArray(COLS * ROWS) { i ->
+            val x0 = i % COLS * b.width / COLS; val x1 = (i % COLS + 1) * b.width / COLS
+            val y0 = i / COLS * b.height / ROWS; val y1 = (i / COLS + 1) * b.height / ROWS
+            var r = 0; var g = 0; var l = 0; var n = 0
+            for (y in y0 until y1) for (x in x0 until x1) {
+                val p = b.getPixel(x, y)
+                r += p shr 16 and 255; g += p shr 8 and 255; l += p and 255; n++
+            }
+            tame(android.graphics.Color.rgb(r / n, g / n, l / n))
+        }
+        val change = cells.indices.maxOf { k -> listOf(16, 8, 0).maxOf { s -> kotlin.math.abs((cells[k] shr s and 255) - (last[k] shr s and 255)) } }
+        if (now != null && change < 10) return
+        last = cells
+        old = now
+        // Enlarged in steps, which rounds off the corners between the fields.
+        var up = Bitmap.createBitmap(cells, COLS, ROWS, Bitmap.Config.ARGB_8888)
+        repeat(2) { up = Bitmap.createScaledBitmap(up, up.width * 2, up.height * 2, true) }
+        now = up
+        anim?.cancel()
+        var step = -1
+        anim = android.animation.ValueAnimator.ofInt(0, 14).apply {
+            duration = 800
+            interpolator = null
+            addUpdateListener {
+                val s = it.animatedValue as Int
+                if (s != step) { step = s; mix = s / 14f; glasses.forEach { g -> g.invalidate() } }
+            }
+            start()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        shade.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), 0x26000000, 0x73000000, Shader.TileMode.CLAMP)
+        val len = 300 * resources.displayMetrics.density
+        window.shader = LinearGradient(0f, 0f, len * 0.588f, len * 0.809f,
+            intArrayOf(0x08FFFFFF, 0x08FFFFFF, 0x2BFFFFFF, 0x21FFFFFF, 0x08FFFFFF, 0x08FFFFFF, 0x21FFFFFF, 0x08FFFFFF, 0x08FFFFFF),
+            floatArrayOf(0f, 0.16f, 0.24f, 0.38f, 0.46f, 0.54f, 0.57f, 0.60f, 1f), Shader.TileMode.REPEAT)
+        glasses.forEach { it.invalidate() }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        dst.set(0f, 0f, w, h)
+        // Mirrored: the bottom of the video is nearest, as on a glossy table.
+        c.save()
+        c.scale(1f, -1f, 0f, h / 2)
+        pic.alpha = 255
+        if (mix < 1f) old?.let { c.drawBitmap(it, null, dst, pic) }
+        pic.alpha = (255 * mix).toInt()
+        now?.let { c.drawBitmap(it, null, dst, pic) }
+        c.restore()
+        c.drawRect(dst, shade)
+        c.drawRect(dst, window)
+    }
+
+    override fun onDetachedFromWindow() { anim?.end(); super.onDetachedFromWindow() }
+
+    companion object {
+        private const val COLS = 8
+        private const val ROWS = 5
+
+        /** Lifts dark colours and holds back bright ones, so white text on top always reads well. */
+        fun tame(c: Int): Int {
+            val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+            val k = 0.62f / (0.3f + (0.3f * r + 0.59f * g + 0.11f * b) / 255f)
+            fun f(v: Int) = (v * k).toInt().coerceAtMost(255)
+            return android.graphics.Color.rgb(f(r), f(g), f(b))
+        }
     }
 }
