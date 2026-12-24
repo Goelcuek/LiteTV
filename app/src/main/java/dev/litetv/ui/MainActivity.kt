@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var message: TextView
     private lateinit var nav: ViewGroup
     private lateinit var navViews: Map<Section, View>
+    private var lens: TabLens? = null
 
     /** Phone layout (top bar, vertical feed, bottom tabs) instead of the TV one. */
     private val phone by lazy { Device.isPhone(this) }
@@ -316,10 +317,15 @@ class MainActivity : ComponentActivity() {
                     list.setPadding(list.paddingLeft, baseTop + status, list.paddingRight, list.paddingBottom)
                 }
                 // The round buttons are beads of glass over the feed too.
-                for (id in listOf(R.id.nav_search, R.id.nav_settings)) GlassUi.wrap(findViewById(id), list, tint = 0x59141418)
+                for (id in listOf(R.id.nav_search, R.id.nav_settings)) GlassUi.wrap(findViewById(id), list, tint = 0x59141418, blurDp = 8f, lensDp = 20f)
                 bar.background = null
                 // BitChord's tab bar: 8dp blur, 24dp lens with depth and colour dispersion, #121212 at 40%.
                 bar.glass.apply { source = list; tint = 0x66121212; blurDp = 8f; lensDp = 24f; dispersion = 1f; pageColor = 0xFF000000.toInt(); on = true }
+                // The selected tab's pill is a clear lens that slides over the icons.
+                val row = nav as android.view.ViewGroup
+                for (i in 0 until row.childCount) row.getChildAt(i).background = null
+                val root = bar.parent as android.widget.FrameLayout
+                lens = TabLens(this, bar, row, list).also { root.addView(it, root.indexOfChild(bar) + 1, android.widget.FrameLayout.LayoutParams(-1, -2)) }
             }
         } else {
             // Content slides under the side menu so there is something behind the glass.
@@ -411,7 +417,8 @@ class MainActivity : ComponentActivity() {
         navViews.forEach { (k, v) ->
             v.isActivated = k == s || (phone && k == Section.LIBRARY && s in libs)
             if (phone && Store.theme != 1) v.alpha = if (v.isActivated) 1f else 0.6f
-            if (phone && k == s && v.isLaidOut) {
+            if (v.isActivated) lens?.select((nav as android.view.ViewGroup).indexOfChild(v))
+            if (phone && lens == null && k == s && v.isLaidOut) {
                 // The chosen tab gives a little bounce.
                 v.scaleX = 0.86f; v.scaleY = 0.86f
                 v.animate().scaleX(1f).scaleY(1f).setDuration(320)

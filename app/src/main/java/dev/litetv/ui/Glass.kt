@@ -78,7 +78,7 @@ class GlassPainter(private val host: View) {
     private var fadeFor = 0
 
     /** Chromatic aberration: how far red and blue split apart where the glass bends (0 = none). */
-    var dispersion = 0.35f
+    var dispersion = 1f // full strength, like BitChord
 
     /** How bright the lit rim is (0..255) and how tightly the light gathers at the lit corners. */
     var rimAlpha = 128
@@ -290,6 +290,24 @@ class GlassPainter(private val host: View) {
         c.restore()
     }
 
+    /** Draws this glass as it last looked, for the tab bar's lens to look through ([TabLens]). */
+    @RequiresApi(Build.VERSION_CODES.S)
+    fun replay(c: Canvas) {
+        val n = (node as? RenderNode)?.takeIf { it.hasDisplayList() } ?: return
+        val pad = PAD_DP * d
+        c.save()
+        c.clipPath(android.graphics.Path().apply {
+            addRoundRect(0f, 0f, host.width.toFloat(), host.height.toFloat(), radiusPx, radiusPx, android.graphics.Path.Direction.CW)
+        })
+        c.save()
+        c.translate(-pad, -pad)
+        c.scale(1 / SCALE, 1 / SCALE)
+        c.drawRenderNode(n)
+        c.restore()
+        c.drawColor(tint)
+        c.restore()
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
     private fun effect(gw: Float, gh: Float, origin: Float, r: Float): RenderEffect {
         // Same chain as Kyant0/backdrop (BitChord): vibrancy, then blur, then the lens.
@@ -320,6 +338,14 @@ class GlassPainter(private val host: View) {
         /** True while a glass view records what's behind it (see [GlassEdgeEffectFactory]). */
         @JvmStatic var capturing = false
             internal set
+
+        /** Runs [record] with [capturing] on: other glass and stretch effects stay out of it. */
+        inline fun capture(record: () -> Unit) {
+            startCapture()
+            try { record() } finally { endCapture() }
+        }
+        @PublishedApi internal fun startCapture() { capturing = true }
+        @PublishedApi internal fun endCapture() { capturing = false }
 
         // The shaders below are Kyant0/backdrop v2.0.0's, unchanged
         // (https://github.com/Kyant0/backdrop, Copyright 2025 Kyant, Apache License 2.0).
@@ -382,7 +408,7 @@ half4 main(float2 coord) {
 }
 """
 
-        private const val REFRACTION_DISPERSION = """
+        internal const val REFRACTION_DISPERSION = """
 uniform shader content;
 uniform float2 size;
 uniform float2 offset;
@@ -493,6 +519,11 @@ class GlassFrameLayout @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null,
 ) : FrameLayout(context, attrs) {
     val glass = GlassPainter(this)
+    /** The phone's tab bar: sideways drags carry the selection along. */
+    var tabLens: TabLens? = null
+    override fun onInterceptTouchEvent(e: android.view.MotionEvent) = tabLens?.intercept(e) ?: super.onInterceptTouchEvent(e)
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent) = tabLens?.touch(e) ?: super.onTouchEvent(e)
     override fun draw(canvas: Canvas) { glass.draw(canvas); super.draw(canvas) }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); glass.onAttached() }
     override fun onDetachedFromWindow() { glass.onDetached(); super.onDetachedFromWindow() }

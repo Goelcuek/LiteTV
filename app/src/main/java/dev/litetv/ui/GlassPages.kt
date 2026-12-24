@@ -295,7 +295,7 @@ class Reflections(context: android.content.Context) : View(context) {
     /** Makes [view] a piece of glass that catches this light. Does nothing where glass can't be live. */
     fun glaze(view: View, radiusDp: Float, lensDp: Float) {
         val g = GlassUi.wrap(view, this, radiusDp, tint = 0x660A0A0E, blurDp = 6f, lensDp = lensDp) ?: return
-        g.glass.apply { still = true; gloss = true; rimAlpha = 225; rimFalloff = 2.2f; dispersion = 0.5f }
+        g.glass.apply { still = true; gloss = true; rimAlpha = 225; rimFalloff = 2.2f }
         glasses += g
     }
 

@@ -218,4 +218,43 @@ class BigFeaturesTest {
         assertEquals(View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT, list.requestedFrameRate)
         Store.highRefresh = true
     }
+
+    @Test fun tabLensLiftsTravelsAndLands() {
+        val m = dev.litetv.ui.PillMotion().apply { stepDp = 76f }
+        m.animateTo(3)
+        var frames = 0; var lift = 0f; var far = 0f; var stretch = 0f
+        while (m.tick(1 / 120.0)) {
+            frames++
+            lift = maxOf(lift, m.liftX); far = maxOf(far, m.position); stretch = maxOf(stretch, Math.abs(m.deviation))
+            assertTrue("never settles", frames < 360)
+        }
+        assertTrue("lift $lift", lift in 0.9f..1.3f)
+        assertTrue("overshoot $far", far < 3.2f)
+        assertTrue("stretch $stretch", stretch > 0.005f && stretch <= 0.12f)
+        assertTrue(m.isFlat); assertEquals(3f, m.position, 0f); assertEquals(0f, m.liftX, 0f); assertEquals(0f, m.glassPresence, 0f)
+        // A drag that ends where it began comes back down too.
+        m.startDrag(); m.dragTo(1.2f); repeat(60) { m.tick(1 / 120.0) }
+        assertEquals(1.2f, m.position, 0.02f)
+        m.release(3); frames = 0
+        while (m.tick(1 / 120.0)) assertTrue(++frames < 360)
+        assertEquals(3f, m.position, 0f)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xhdpi") fun draggingTheBarChangesTab() {
+        Store.theme = 1
+        val a = Robolectric.buildActivity(dev.litetv.ui.MainActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val bar = a.findViewById<dev.litetv.ui.GlassFrameLayout>(R.id.nav_glass)
+        assertTrue(bar.tabLens != null)
+        val step = a.findViewById<View>(R.id.nav_music).left - a.findViewById<View>(R.id.nav_home).left
+        fun send(action: Int, x: Float) = android.view.MotionEvent.obtain(0, 0, action, x, bar.height / 2f, 0).let { bar.dispatchTouchEvent(it); it.recycle() }
+        val x = step / 2f
+        send(android.view.MotionEvent.ACTION_DOWN, x)
+        send(android.view.MotionEvent.ACTION_MOVE, x + 40)
+        send(android.view.MotionEvent.ACTION_MOVE, x + 40 + step)
+        send(android.view.MotionEvent.ACTION_UP, x + 40 + step)
+        assertTrue(a.findViewById<View>(R.id.nav_music).isActivated)
+        assertFalse(a.findViewById<View>(R.id.nav_home).isActivated)
+        assertEquals(1, bar.tabLens!!.motion.index)
+    }
 }

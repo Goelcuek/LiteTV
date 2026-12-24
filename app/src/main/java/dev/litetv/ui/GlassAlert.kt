@@ -101,7 +101,7 @@ class GlassAlert private constructor(ctx: Context, private val b: Builder) : Ale
                 tint = 0x2E0C0C10        // mostly clear: what's behind stays visible
                 blurDp = 10f            // gentle frost, keeps shapes readable through it
                 lensDp = 26f            // thick glass: strong bend at the rim
-                dispersion = 0.55f      // colour fringing where the glass bends
+                dispersion = 1f      // colour fringing where the glass bends
                 pageColor = 0xFF000000.toInt()
                 on = true
             }
