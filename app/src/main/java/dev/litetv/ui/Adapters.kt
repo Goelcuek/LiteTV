@@ -96,7 +96,7 @@ class CardAdapter(
                 visibility = if (onLongClick != null) View.VISIBLE else View.GONE
                 setOnClickListener { card?.let { onLongClick?.invoke(it) } }
             }
-            v.setOnClickListener { card?.let(onClick) }
+            v.setOnClickListener { Nav.from = thumb; card?.let(onClick) }
             v.setOnLongClickListener {
                 val c = card ?: return@setOnLongClickListener false
                 onLongClick?.invoke(c); onLongClick != null
@@ -116,6 +116,7 @@ class CardAdapter(
         fun bind(c: Card) {
             card = c
             boundUrl = c.url
+            itemView.setTag(R.id.thumb, c.thumb) // for the glow on the TV's Home
             title.text = c.title
             subtitle.text = c.note.ifEmpty { c.subtitle }
             avatar?.let { a ->
@@ -181,7 +182,7 @@ class CardAdapter(
 }
 
 /** A titled home-screen row; [hero] rows show their first card as a big featured banner. */
-data class Row(val title: String, val cards: List<Card>, val hero: Boolean = false)
+data class Row(val title: String, val cards: List<Card>, val hero: Boolean = false, val shorts: Boolean = false)
 
 /** Vertical list of rows (the home screen): one optional hero banner + horizontal card rows. */
 /** A sharper thumbnail for full-width phone cards (lists give about 320x180). */
@@ -211,19 +212,29 @@ class FeedAdapter(
     private val perRowFor: (title: String) -> Int = { perRow },
     /** Returns true if the row [title] has a "See all" page, and opens it when [open] is set. */
     private val seeAll: (title: String, open: Boolean) -> Boolean = { _, _ -> false },
+    private val onShort: (cards: List<Card>, index: Int) -> Unit = { _, _ -> },
 ) : RowsAdapter() {
 
     private val rows = ArrayList<Row>()
-    private val entries = ArrayList<Any>() // String = header, Card = video
+    private val entries = ArrayList<Any>() // String = header, Card = video, Row = the Shorts shelf
     private val cards = CardAdapter(onClick, onLongClick)
 
     private fun rebuild() {
         val old = ArrayList(entries)
         entries.clear()
+        // Shorts sit a few videos into the first section, like a break in the feed.
+        var shelf = rows.firstOrNull { it.shorts }
         for (r in rows) {
+            if (r.shorts) continue
             entries += r.title
-            entries.addAll(r.cards.take(perRowFor(r.title)))
+            val cards = r.cards.take(perRowFor(r.title))
+            val s = shelf
+            if (s != null) {
+                entries.addAll(cards.take(4)); entries += s; entries.addAll(cards.drop(4))
+                shelf = null
+            } else entries.addAll(cards)
         }
+        shelf?.let { entries += it }
         // Only touch what changed: rows arriving one by one don't redraw every picture or
         // move what you're looking at.
         DiffUtil.calculateDiff(object : DiffUtil.Callback() {
@@ -231,7 +242,7 @@ class FeedAdapter(
             override fun getNewListSize() = entries.size
             override fun areItemsTheSame(o: Int, n: Int): Boolean {
                 val a = old[o]; val b = entries[n]
-                return if (a is Card && b is Card) a.url == b.url else a == b
+                return if (a is Card && b is Card) a.url == b.url else if (a is Row && b is Row) true else a == b
             }
             override fun areContentsTheSame(o: Int, n: Int) = old[o] == entries[n]
         }, false).dispatchUpdatesTo(this)
@@ -258,10 +269,11 @@ class FeedAdapter(
     }
 
     override fun getItemCount() = entries.size
-    override fun getItemViewType(position: Int) = if (entries[position] is String) 0 else 1
+    override fun getItemViewType(position: Int) = when (entries[position]) { is String -> 0; is Row -> 2; else -> 1 }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         if (viewType == 1) return cards.onCreateViewHolder(parent, 0)
+        if (viewType == 2) return ShelfVH(LayoutInflater.from(parent.context).inflate(R.layout.item_shorts_shelf, parent, false))
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_feed_header, parent, false)
         return object : RecyclerView.ViewHolder(v) {}
     }
@@ -269,6 +281,7 @@ class FeedAdapter(
     override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
         when (val e = entries[position]) {
             is Card -> (h as CardAdapter.VH).bind(e)
+            is Row -> (h as ShelfVH).adapter.submit(e.cards.take(24))
             is String -> {
                 h.itemView.findViewById<TextView>(R.id.header_title).text = e
                 val more = h.itemView.findViewById<TextView>(R.id.header_more)
@@ -280,8 +293,62 @@ class FeedAdapter(
         }
     }
 
+    private inner class ShelfVH(v: View) : RecyclerView.ViewHolder(v) {
+        val adapter = ShortsShelf(onShort)
+        init {
+            v.findViewById<RecyclerView>(R.id.shelf).apply {
+                layoutManager = LinearLayoutManager(v.context, LinearLayoutManager.HORIZONTAL, false)
+                itemAnimator = null
+                adapter = this@ShelfVH.adapter
+            }
+        }
+    }
+
     override fun onViewRecycled(h: RecyclerView.ViewHolder) {
         if (h is CardAdapter.VH) { h.thumb.dispose(); h.thumb.setImageDrawable(null) }
+    }
+}
+
+/** The sideways strip of Shorts in the phone feed. */
+private class ShortsShelf(private val onClick: (List<Card>, Int) -> Unit) : RecyclerView.Adapter<ShortsShelf.VH>() {
+    private var items: List<Card> = emptyList()
+
+    fun submit(list: List<Card>) {
+        if (list == items) return
+        items = list
+        notifyDataSetChanged()
+    }
+
+    override fun getItemCount() = items.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_short_card, parent, false))
+
+    override fun onBindViewHolder(h: VH, position: Int) {
+        val c = items[position]
+        h.title.text = c.title
+        h.subtitle.text = if (c.views >= 0) Fmt.views(c.views, false) else c.channelName.orEmpty()
+        val id = c.videoId
+        // The upright picture, or the usual one if a Short has none.
+        h.thumb.load(if (id != null) "https://i.ytimg.com/vi/$id/oardefault.jpg" else c.thumb) {
+            listener(onError = { _, _ -> if (items.getOrNull(h.bindingAdapterPosition) == c) h.thumb.load(c.thumb) })
+        }
+    }
+
+    override fun onViewRecycled(h: VH) { h.thumb.dispose(); h.thumb.setImageDrawable(null) }
+
+    inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+        val thumb: ImageView = v.findViewById(R.id.thumb)
+        val title: TextView = v.findViewById(R.id.title)
+        val subtitle: TextView = v.findViewById(R.id.subtitle)
+        init {
+            v.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, o: android.graphics.Outline) =
+                    o.setRoundRect(0, 0, view.width, view.height, 16 * view.resources.displayMetrics.density)
+            }
+            v.clipToOutline = true
+            v.setOnClickListener { bindingAdapterPosition.let { if (it >= 0) { Nav.from = v; onClick(items, it) } } }
+        }
     }
 }
 

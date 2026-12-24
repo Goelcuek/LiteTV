@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
 
     private fun makeRows(onLong: (Card) -> Unit, seeAll: (String, Boolean) -> Boolean = { _, _ -> false }): RowsAdapter =
         if (phone) FeedAdapter({ Nav.open(this, it) }, onLong,
-            perRowFor = { if (it == ROW_FOR_YOU) 90 else 8 }, seeAll = seeAll)
+            perRowFor = { if (it == ROW_FOR_YOU) 90 else 8 }, seeAll = seeAll,
+            onShort = { cards, i -> Nav.shorts(this, cards, i) })
         else RowAdapter(onClick = { Nav.open(this, it) }, onLongClick = onLong, onPlay = { Nav.play(this, it) })
 
     private val rowAdapter by lazy {
@@ -111,7 +112,7 @@ class MainActivity : ComponentActivity() {
     private var tvChannelPublished = false
 
     private val rowOrder = listOf(
-        ROW_FOR_YOU, ROW_CONTINUE, ROW_LATER, ROW_SUBS, ROW_CHANNELS,
+        ROW_FOR_YOU, ROW_SHORTS, ROW_CONTINUE, ROW_LATER, ROW_SUBS, ROW_CHANNELS,
     ) + Repo.HOME_KIOSKS.map { it.second }
 
     /** Profile and settings the home screen was built with; rebuilt if they change. */
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
     private var homeSig = ""
 
     private fun homeSignature() = listOf(
-        Store.hideShorts, Store.hideWatched, Store.deArrow, Store.blockedUrls().size, Store.history().isEmpty(),
+        Store.hideShorts, Store.hideWatched, Store.deArrow, Store.accountHome, dev.litetv.net.TvAuth.signedIn, Store.blockedUrls().size, Store.history().isEmpty(),
         Store.subscriptions().size,
     ).joinToString()
 
@@ -189,7 +190,10 @@ class MainActivity : ComponentActivity() {
         // The side menu expands while it has focus and collapses to icons when you leave it.
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
             setNavExpanded(newFocus != null && isInside(newFocus, nav))
-            if (newFocus != null && isInside(newFocus, list)) lastContent = newFocus
+            if (newFocus != null && isInside(newFocus, list)) {
+                lastContent = newFocus
+                glowFor(newFocus)
+            }
         }
         // Touch/mouse: tapping the content collapses it too.
         list.setOnTouchListener { _, _ -> setNavExpanded(false); false }
@@ -211,6 +215,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private var nowListener: (() -> Unit)? = null
+
+    private val glow = Runnable { glowUrl?.let { findViewById<AmbientView?>(R.id.ambient)?.show(it) } }
+    private var glowUrl: String? = null
+
+    /** TV: the top of the page takes on the colours of the selected video, once you rest on it. */
+    private fun glowFor(v: View) {
+        if (phone) return
+        glowUrl = v.getTag(R.id.thumb) as? String ?: return
+        list.removeCallbacks(glow)
+        list.postDelayed(glow, 220)
+    }
 
     override fun onDestroy() {
         nowListener?.let { dev.litetv.player.MiniHost.listeners -= it }
@@ -396,6 +411,12 @@ class MainActivity : ComponentActivity() {
         navViews.forEach { (k, v) ->
             v.isActivated = k == s || (phone && k == Section.LIBRARY && s in libs)
             if (phone && Store.theme != 1) v.alpha = if (v.isActivated) 1f else 0.6f
+            if (phone && k == s && v.isLaidOut) {
+                // The chosen tab gives a little bounce.
+                v.scaleX = 0.86f; v.scaleY = 0.86f
+                v.animate().scaleX(1f).scaleY(1f).setDuration(320)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
+            }
         }
         job?.cancel()
         message.visibility = View.GONE
@@ -492,7 +513,16 @@ class MainActivity : ComponentActivity() {
         recsJob?.cancel()
         recsAt = System.currentTimeMillis()
         return lifecycleScope.launch {
+            // Signed in: YouTube's own recommendations come first, as soon as they're here.
+            val account = launch {
+                if (Repo.loadAccountRecs()) {
+                    ensureActive()
+                    forYou = Repo.forYou()
+                    refreshLocalRows()
+                }
+            }
             val recs = runCatching { Repo.forYouFromSearch() }.getOrNull().orEmpty()
+            account.join()
             ensureActive()
             if (recs.isEmpty()) recsAt -= 4 * 60_000 // failed: may try again in a minute
             val hadNone = forYou.isEmpty()
@@ -525,6 +555,11 @@ class MainActivity : ComponentActivity() {
                     addRow(Row(ROW_SUBS, feed.take(30)))
                     publishTvChannel(feed)
                 }
+            }
+            if (phone && !Store.hideShorts && !Store.kids) launch {
+                val shorts = runCatching { Repo.shorts() }.getOrNull().orEmpty()
+                ensureActive()
+                if (shorts.size >= 4) addRow(Row(ROW_SHORTS, shorts, shorts = true))
             }
             launch {
                 val fromChannels = runCatching { Repo.fromChannelsYouWatch() }.getOrNull().orEmpty()
@@ -572,7 +607,7 @@ class MainActivity : ComponentActivity() {
         return androidx.recyclerview.widget.GridLayoutManager(this, span).apply {
             spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int) =
-                    if (list.adapter?.getItemViewType(position) == 0) span else 1 // headers span the row
+                    if (list.adapter?.getItemViewType(position) == 1) 1 else span // headers and Shorts span the row
             }
         }
     }
@@ -756,6 +791,7 @@ class MainActivity : ComponentActivity() {
         private const val LIB_PLAYLISTS = "Playlists"
         private const val ROW_FOR_YOU = "Recommended for you"
         private const val ROW_LATER = "Watch later"
+        private const val ROW_SHORTS = "Shorts"
         private const val ROW_SUBS = "From your subscriptions"
         private const val ROW_CHANNELS = "From channels you watch"
     }

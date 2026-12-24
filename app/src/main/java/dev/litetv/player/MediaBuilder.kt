@@ -61,8 +61,21 @@ object MediaBuilder {
 
     fun build(v: Video, o: Options): MediaSource {
         val main = buildMain(v, o)
-        val sub = o.subtitle ?: return main
-        return MergingMediaSource(main, subtitleSource(sub))
+        val sub = o.subtitle ?: return Titled(main, v)
+        return Titled(MergingMediaSource(main, subtitleSource(sub)), v)
+    }
+
+    /** Tells the system's media controls (lock screen, notification) what is playing. */
+    private class Titled(source: MediaSource, v: Video) : androidx.media3.exoplayer.source.WrappingMediaSource(source) {
+        private val item = source.mediaItem.buildUpon().setMediaMetadata(
+            androidx.media3.common.MediaMetadata.Builder().setTitle(v.title).setArtist(v.uploader)
+                .setArtworkUri((v.thumb ?: v.bigThumb)?.let { Uri.parse(it) }).build()
+        ).build()
+
+        override fun getMediaItem() = item
+
+        override fun onChildSourceInfoRefreshed(newTimeline: androidx.media3.common.Timeline) =
+            refreshSourceInfo(androidx.media3.exoplayer.source.TimelineWithUpdatedMediaItem(newTimeline, item))
     }
 
     private fun subtitleSource(s: Sub): MediaSource {

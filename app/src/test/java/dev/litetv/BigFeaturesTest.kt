@@ -1,0 +1,163 @@
+package dev.litetv
+
+import android.app.Activity
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import dev.litetv.data.Card
+import dev.litetv.data.Recommender
+import dev.litetv.data.Store
+import dev.litetv.data.WatchClock
+import dev.litetv.net.AccountFeed
+import dev.litetv.player.PlayerGestures
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.Calendar
+import java.util.Date
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = App::class)
+class BigFeaturesTest {
+
+    private fun tile(id: String, title: String, time: String, style: String = "DEFAULT", type: String = "TILE_CONTENT_TYPE_VIDEO") = """
+        {"tileRenderer":{"contentId":"$id","contentType":"$type",
+          "header":{"tileHeaderRenderer":{"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"$time"},"style":"$style"}}]}},
+          "metadata":{"tileMetadataRenderer":{"title":{"simpleText":"$title"},"lines":[
+            {"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"runs":[{"text":"Some "},{"text":"Channel"}]}}}]}},
+            {"lineRenderer":{"items":[{"lineItemRenderer":{"text":{"simpleText":"1.2M views"}}},{"lineItemRenderer":{"text":{"simpleText":"•"}}},{"lineItemRenderer":{"text":{"simpleText":"2 days ago"}}}]}}]}},
+          "onLongPressCommand":{"x":{"browseId":"UC1234567890123456789012"}}}}"""
+
+    @Test fun readsTheAccountFeed() {
+        val o = JSONObject("""{"contents":{"tvBrowseRenderer":{"content":{"tvSurfaceContentRenderer":{"content":{"sectionListRenderer":{
+            "contents":[{"shelfRenderer":{"content":{"horizontalListRenderer":{"items":[
+                ${tile("aaaaaaaaaaa", "First", "1:02:03")}, ${tile("bbbbbbbbbbb", "Second", "LIVE", "LIVE")},
+                ${tile("aaaaaaaaaaa", "First", "1:02:03")}, ${tile("PLxxxxxxxxxxxxxx", "A playlist", "5 videos", type = "TILE_CONTENT_TYPE_PLAYLIST")}],
+                "continuations":[{"nextContinuationData":{"continuation":"row"}}]}}}}],
+            "continuations":[{"nextContinuationData":{"continuation":"page"}}]}}}}}}}""")
+        val c = AccountFeed.parse(o)
+        assertEquals(listOf("First", "Second"), c.map { it.title })
+        assertEquals("Some Channel • 1.2M views • 2 days ago", c[0].subtitle)
+        assertEquals(3723L, c[0].duration)
+        assertEquals("https://www.youtube.com/channel/UC1234567890123456789012", c[0].channelUrl)
+        assertTrue(c[1].live)
+        assertEquals("page", AccountFeed.continuation(o))
+        assertTrue(AccountFeed.parse(JSONObject("{}")).isEmpty())
+        assertNull(AccountFeed.continuation(JSONObject("{}")))
+    }
+
+    @Test fun accountPicksLeadTheMix() {
+        fun c(s: String) = Card(type = Card.VIDEO, url = s, title = s)
+        assertEquals(listOf("a1", "a2", "b1", "a3", "b2", "b3"),
+            Recommender.blend(listOf("a1", "a2", "a3").map(::c), listOf("b1", "a1", "b2", "b3").map(::c).filter { it.url != "a1" }, 90).map { it.url })
+    }
+
+    @Test fun countsWatchTime() {
+        WatchClock.clear()
+        val now = Calendar.getInstance().apply { set(2025, 5, 15, 12, 0) }.time
+        fun ago(n: Int): Date = Calendar.getInstance().apply { time = now; add(Calendar.DAY_OF_YEAR, -n) }.time
+        WatchClock.add(ago(0), "A", 600)
+        WatchClock.add(ago(1), "B", 3600)
+        WatchClock.add(ago(1), "A", 60)
+        WatchClock.add(ago(3), "B", 60)
+        WatchClock.add(ago(8), "C", 120)
+        val s = WatchClock.stats(now)
+        assertEquals(listOf(0, 0, 0, 60, 0, 3660, 600), s.week.map { it.second })
+        assertEquals(120, s.lastWeek)
+        assertEquals(2, s.streak)
+        assertEquals(4440, s.total)
+        assertEquals(listOf("B" to 3660, "A" to 660, "C" to 120), s.channels)
+        assertEquals("1 h 12 min", WatchClock.label(4320))
+        WatchClock.clear()
+        assertEquals(0, WatchClock.stats(now).streak)
+    }
+
+    /** Real touches on a pretend player. */
+    @Test fun gestures() {
+        Store.seekStep = 10
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val area = FrameLayout(a)
+        a.setContentView(area)
+        area.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        area.layout(0, 0, 1000, 600)
+        var pos = 100_000L
+        var speed = 1f
+        val p = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, m, args ->
+            when (m.name) {
+                "getCurrentPosition" -> pos
+                "getDuration" -> 300_000L
+                "isPlaying" -> true
+                "getPlaybackParameters" -> PlaybackParameters(speed)
+                "setPlaybackSpeed" -> { speed = args!![0] as Float; null }
+                "seekTo" -> { pos = args!!.last() as Long; null }
+                else -> null
+            }
+        } as Player
+        var full = true
+        var filled: Boolean? = null
+        val g = PlayerGestures(a, area, object : PlayerGestures.Hooks {
+            override fun player() = p
+            override fun allowed() = true
+            override fun live() = false
+            override fun fullscreen() = full
+            override fun hideControls() {}
+            override fun fill(on: Boolean) { filled = on }
+            override fun cancelTouch(ev: MotionEvent) {}
+        })
+        val off = IntArray(2).also { area.getLocationInWindow(it) }
+        var t = SystemClock.uptimeMillis()
+        fun ev(action: Int, x: Float, y: Float): Boolean {
+            val e = MotionEvent.obtain(t, t, action, x + off[0], y + off[1], 0)
+            return g.onTouch(e).also { e.recycle() }
+        }
+        fun tap(x: Float): Boolean {
+            val used = ev(MotionEvent.ACTION_DOWN, x, 300f); t += 40
+            ev(MotionEvent.ACTION_UP, x, 300f); t += 100
+            return used
+        }
+        // One tap is left to the controls; the second and third each skip.
+        assertFalse(tap(900f)); assertEquals(100_000L, pos)
+        assertTrue(tap(900f)); assertEquals(110_000L, pos)
+        assertTrue(tap(900f)); assertEquals(120_000L, pos)
+        t += 2000
+        tap(100f); tap(100f); assertEquals(110_000L, pos)
+        t += 2000
+        // Two taps in the middle do nothing special.
+        assertFalse(tap(500f)); assertFalse(tap(500f)); assertEquals(110_000L, pos)
+        t += 2000
+
+        // Hold: double speed, back to normal on release.
+        ev(MotionEvent.ACTION_DOWN, 500f, 300f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        assertEquals(2f, speed)
+        t += 600
+        assertTrue(ev(MotionEvent.ACTION_UP, 500f, 300f))
+        assertEquals(1f, speed)
+        t += 2000
+
+        // Slide on the left: brightness, but only in fullscreen.
+        a.window.attributes = a.window.attributes.apply { screenBrightness = 0.2f }
+        full = false
+        ev(MotionEvent.ACTION_DOWN, 100f, 450f); assertFalse(ev(MotionEvent.ACTION_MOVE, 100f, 200f)); ev(MotionEvent.ACTION_UP, 100f, 200f)
+        assertEquals(0.2f, a.window.attributes.screenBrightness)
+        t += 2000; full = true
+        ev(MotionEvent.ACTION_DOWN, 100f, 450f)
+        assertTrue(ev(MotionEvent.ACTION_MOVE, 100f, 350f)); ev(MotionEvent.ACTION_MOVE, 100f, 200f)
+        assertTrue(ev(MotionEvent.ACTION_UP, 100f, 200f))
+        assertTrue("brightness ${a.window.attributes.screenBrightness}", a.window.attributes.screenBrightness > 0.4f)
+        assertNull(filled)
+    }
+}

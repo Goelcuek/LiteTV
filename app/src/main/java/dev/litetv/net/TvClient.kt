@@ -85,6 +85,23 @@ object TvClient {
         }.getOrNull()?.also { visitor = it }
     }
 
+    /** One page of the signed-in account's YouTube ([id], or the next part of one). Blocking. */
+    fun browse(id: String?, continuation: String?): JSONObject {
+        fun ask(token: String?): JSONObject {
+            val vd = visitorData()
+            val body = JSONObject().put("context", context(vd))
+            if (id != null) body.put("browseId", id)
+            if (continuation != null) body.put("continuation", continuation)
+            return post("browse?prettyPrint=false", body, token, vd)
+        }
+        return try {
+            ask(TvAuth.accessToken())
+        } catch (e: TvAuth.Unauthorized) {
+            TvAuth.forgetAccessToken()
+            ask(TvAuth.accessToken(force = true))
+        }
+    }
+
     /** Blocking; call from Dispatchers.IO. Uses the signed-in account when there is one. */
     fun fetch(videoId: String): KidsFallback.Result {
         val token = runCatching { TvAuth.accessToken() }.getOrNull()

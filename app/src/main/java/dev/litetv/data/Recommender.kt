@@ -26,4 +26,20 @@ object Recommender {
             }
         return out
     }
+
+    /** Keeps YouTube's order, but videos already shown on top move behind the rest. */
+    fun byLeastShown(cards: List<Card>, shown: Map<String, Int>): List<Card> =
+        cards.distinctBy { it.url }.sortedBy { shown[it.url] ?: 0 }
+
+    /** Two from [a], one from [b], and so on. */
+    fun blend(a: List<Card>, b: List<Card>, max: Int): List<Card> {
+        val out = LinkedHashMap<String, Card>()
+        val x = a.iterator()
+        val y = b.iterator()
+        while (out.size < max && (x.hasNext() || y.hasNext())) {
+            repeat(2) { if (x.hasNext()) x.next().let { out.putIfAbsent(it.url, it) } }
+            if (y.hasNext()) y.next().let { out.putIfAbsent(it.url, it) }
+        }
+        return out.values.take(max)
+    }
 }

@@ -362,15 +362,57 @@ object Repo {
      * led by videos that weren't on top before.
      */
     fun forYou(): List<Card> {
-        val all = recommendable(Store.searchRecs() + Store.relatedPool())
+        val mine = if (accountOn()) recommendable(Store.accountRecs()).filter { !it.live } else emptyList()
+        val own = mine.map { it.url }.toHashSet()
+        val local = recommendable(Store.searchRecs() + Store.relatedPool()).filter { it.url !in own }
+        val all = mine + local
         if (all.isEmpty()) return all
         val shown = Store.shownCounts()
-        val mix = Recommender.mix(all, shown, max = 90)
+        // Signed in: YouTube's own picks lead, two for every one LiteTV found.
+        val mix = if (mine.isEmpty()) Recommender.mix(local, shown, max = 90) else Recommender.blend(
+            Recommender.byLeastShown(mine, shown), Recommender.mix(local, shown, max = 40), 90)
         val top = mix.take(Recommender.COUNTED).map { it.url }.toHashSet()
         val known = all.map { it.url }.toHashSet()
         Store.setShownCounts((shown.keys + top).filter { it in known }
             .associateWith { (shown[it] ?: 0) + if (it in top) 1 else 0 })
         return mix
+    }
+
+    private fun accountOn() = !Store.kids && Store.accountHome && dev.litetv.net.TvAuth.signedIn
+
+    /** Fetches the signed-in account's YouTube home page; false if there's none or it failed. */
+    suspend fun loadAccountRecs(): Boolean {
+        if (!accountOn()) return false
+        val cards = withContext(Dispatchers.IO) {
+            runCatching { dev.litetv.net.AccountFeed.home() }
+                .onFailure { android.util.Log.w("Repo", "Account feed failed", it) }.getOrDefault(emptyList())
+        }
+        if (cards.isEmpty()) return false
+        Store.saveAccountRecs(cards)
+        return true
+    }
+
+    private val SHORT_TOPICS = listOf("funny", "satisfying", "science", "cooking", "football", "animals", "music",
+        "travel", "tech", "art", "history", "cars", "life hacks", "nature", "magic tricks", "movies")
+
+    /** A shuffled batch of Shorts: about things you watched, plus a few random topics. */
+    suspend fun shorts(): List<Card> {
+        if (Store.kids || Store.hideShorts) return emptyList()
+        val topics = Store.history().filter { it.type == Card.VIDEO }.take(30).shuffled().take(3)
+            .map { similarQuery(it.title, it.channelName.takeIf { kotlin.random.Random.nextBoolean() }) }
+        val queries = topics + SHORT_TOPICS.shuffled().take(5 - topics.size)
+        val watched = Store.watched()
+        val groups = coroutineScope {
+            queries.map { q ->
+                async {
+                    runCatching { SearchFeed("$q #shorts", YoutubeSearchQueryHandlerFactory.VIDEOS).load() }
+                        .getOrDefault(emptyList())
+                        .filter { it.type == Card.VIDEO && !it.live && (it.short || it.duration in 1..61) && it.url !in watched }
+                        .map { it.copy(short = true) }
+                }
+            }.awaitAll()
+        }
+        return groups.flatten().distinctBy { it.videoId ?: it.url }.visible().shuffled()
     }
 
     /** Drops what you've watched or blocked since, keeping the order. */

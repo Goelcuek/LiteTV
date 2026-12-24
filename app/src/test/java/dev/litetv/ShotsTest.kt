@@ -127,6 +127,29 @@ abstract class ShotsBase(private val device: String) {
                 if (device == "phone") l.scrollBy(0, 500)
                 shot(a, "$n-home")
             } }
+            val shorts = titles.mapIndexed { i, t -> Card(type = Card.VIDEO, url = "https://www.youtube.com/watch?v=%011d".format(i + 50),
+                title = t, channelName = "Channel ${'A' + i}", views = 1_200_000L * (i + 1), short = true, thumb = "https://x/s$i.jpg") }
+            if (device == "phone") {
+                ActivityScenario.launch(MainActivity::class.java).use { s -> s.onActivity { a ->
+                    idle()
+                    MainActivity::class.java.getDeclaredMethod("addRow", dev.litetv.ui.Row::class.java).apply { isAccessible = true }
+                        .invoke(a, dev.litetv.ui.Row("Shorts", shorts, shorts = true))
+                    idle()
+                    val l = a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
+                    for (k in 0..3) { l.scrollBy(0, 480); idle() }
+                    shot(a, "$n-shelf")
+                    dev.litetv.player.ShortsActivity.open(a, shorts, 0)
+                } }
+                ActivityScenario.launch<dev.litetv.player.ShortsActivity>(android.content.Intent(ctx, dev.litetv.player.ShortsActivity::class.java)).use { s ->
+                    s.onActivity { a -> shot(a, "$n-shorts") }
+                }
+            }
+            dev.litetv.data.WatchClock.clear()
+            listOf(5400, 1500, 0, 8100, 2700, 6300, 3900, 4000, 3000).forEachIndexed { d, sec ->
+                val day = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -d) }.time
+                dev.litetv.data.WatchClock.add(day, "Channel ${'A' + d % 5}", sec)
+            }
+            ActivityScenario.launch(dev.litetv.ui.StatsActivity::class.java).use { s -> s.onActivity { a -> idle(); shot(a, "$n-stats") } }
             ActivityScenario.launch(SearchActivity::class.java).use { s -> s.onActivity { a ->
                 idle(); fill(a); idle()
                 a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list).scrollBy(0, 260)

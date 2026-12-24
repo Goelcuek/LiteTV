@@ -35,6 +35,8 @@ class App : Application(), ImageLoaderFactory {
     /** How often the user has left LiteTV; Home refreshes when this changed. */
     var timesLeft = 0
         private set
+    /** Is any LiteTV screen showing? */
+    val inFront get() = started > 0
     private var resumed: WeakReference<Activity>? = null
     private val stopServer = Runnable { PhoneServer.stop() }
 

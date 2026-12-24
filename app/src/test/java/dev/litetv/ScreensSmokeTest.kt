@@ -38,6 +38,38 @@ abstract class ScreensSmokeBase {
         ActivityScenario.launch<PlayerActivity>(play).use { idle() }
     }
 
+    @Test fun shortsAndStats() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun short(i: Int) = dev.litetv.data.Card(type = dev.litetv.data.Card.VIDEO, url = "https://www.youtube.com/watch?v=%011d".format(i),
+            title = "Short $i", channelName = "Channel $i", short = true)
+        for (theme in listOf(0, 1)) {
+            Store.theme = theme
+            dev.litetv.data.WatchClock.clear()
+            ActivityScenario.launch(dev.litetv.ui.StatsActivity::class.java).use { idle() }
+            dev.litetv.data.WatchClock.add(java.util.Date(), "Channel A", 900)
+            ActivityScenario.launch(dev.litetv.ui.StatsActivity::class.java).use { idle(); it.recreate(); idle() }
+            dev.litetv.player.ShortsActivity::class.java // the feed, and leaving and returning to it
+            ActivityScenario.launch(MainActivity::class.java).use { m ->
+                m.onActivity { dev.litetv.player.ShortsActivity.open(it, (1..6).map(::short), 1) }
+            }
+            ActivityScenario.launch<dev.litetv.player.ShortsActivity>(Intent(ctx, dev.litetv.player.ShortsActivity::class.java)).use { sc ->
+                idle()
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                sc.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); idle()
+                sc.onActivity { a ->
+                    dev.litetv.player.ShortsActivity::class.java.getDeclaredMethod("showComments", String::class.java)
+                        .apply { isAccessible = true }.invoke(a, short(1).url)
+                    idle()
+                    @Suppress("DEPRECATION") a.onBackPressed()
+                    org.junit.Assert.assertFalse("Back should only close the comments", a.isFinishing)
+                    idle()
+                }
+            }
+        }
+        dev.litetv.data.WatchClock.clear()
+        Store.theme = 0
+    }
+
     @Test fun classicScreens() = open(0)
 
     @Test fun glassScreens() = open(1)

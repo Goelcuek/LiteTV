@@ -321,8 +321,10 @@ class SettingsActivity : ComponentActivity() {
                 R.drawable.ic_cat_profile) {
                 if (TvAuth.signedIn) listOf(
                     Info("Signed in", "Videos YouTube blocks for LiteTV are fetched with your account.", { TvAuth.accountName ?: "Google account" }),
+                    Toggle("My YouTube recommendations", "Home leads with what YouTube recommends to your account.",
+                        { Store.accountHome }) { Store.accountHome = it },
                     Action("Sign out", "Removes the sign-in from this device. Your profiles and history stay.") {
-                        confirm("Sign out?", "You can sign in again any time.") { TvAuth.signOut(); toast("Signed out"); refresh() }
+                        confirm("Sign out?", "You can sign in again any time.") { TvAuth.signOut(); Store.saveAccountRecs(emptyList()); toast("Signed out"); refresh() }
                     },
                 ) else listOf(
                     Action("Sign in", "Shows a code to enter at youtube.com/activate on your phone or computer.") { signIn() },
@@ -344,6 +346,11 @@ class SettingsActivity : ComponentActivity() {
                         { Store.sponsorBlock }) { Store.sponsorBlock = it },
                     Toggle("Audio only", "Plays just the sound. Uses much less data; good for music and podcasts.",
                         { Store.audioOnly }) { Store.audioOnly = it },
+                ) + if (Device.isTv(this)) emptyList() else listOfNotNull(
+                    Toggle("Floating window", "Leaving LiteTV while a video plays keeps it on screen in a small window.",
+                        { Store.pip }) { Store.pip = it }.takeIf { android.os.Build.VERSION.SDK_INT >= 30 && Device.isPhone(this) },
+                    Toggle("Play in the background", "The sound keeps going with the screen off, with controls on the lock screen.",
+                        { Store.background }) { Store.background = it },
                 )
             },
             Section("Appearance", "How LiteTV looks: theme and sizes.", R.drawable.ic_cat_look) {
@@ -373,6 +380,16 @@ class SettingsActivity : ComponentActivity() {
                         { Store.deArrow }) { Store.deArrow = it },
                     Action("Blocked channels", "Channels you chose \"Don't recommend\" for.",
                         { Store.blockedChannels().size.let { if (it == 0) "None" else "$it" } }) { showBlocked() },
+                )
+            },
+            Section("Your stats", "How much you watch, and what. Counted on this device only.", R.drawable.ic_stats) {
+                listOf(
+                    Action("Open your stats", "This week, days in a row and your top channels.") {
+                        startActivity(Intent(this, StatsActivity::class.java))
+                    },
+                    Action("Clear stats", "Starts counting from zero.") {
+                        confirm("Clear your stats?", "Your history stays.") { dev.litetv.data.WatchClock.clear(); toast("Stats cleared") }
+                    },
                 )
             },
             Section("Profiles", "Everyone gets their own history, subscriptions, playlists and settings.", R.drawable.ic_cat_profile) {

@@ -99,6 +99,13 @@ open class PlayerActivity : ComponentActivity() {
     /** Phone layout (video on top, details and up next below when upright); null on TVs. */
     private var phoneUi: PhonePlayerUi? = null
     private var mini: MiniPlayer? = null
+    private var gestures: PlayerGestures? = null
+
+    /** Another LiteTV screen (or a share sheet) was opened from here, so this isn't leaving the app. */
+    private var ownLeave = false
+    private var inPip = false
+    /** The screen is off or another app is in front, and the sound goes on. */
+    private var inBackground = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         dev.litetv.ui.Device.applyTheme(this, player = true)
@@ -259,12 +266,15 @@ open class PlayerActivity : ComponentActivity() {
             }
         }
         findViewById<View>(R.id.btn_cancel_next).setOnClickListener { cancelCountdown() }
+        if (!dev.litetv.ui.Device.isTv(this)) gestures = PlayerGestures(this, findViewById(R.id.video_area), gestureHooks)
 
         handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // The media notification was tapped: just come back.
+        if (intent.getBooleanExtra(EXTRA_RETURN, false) && url != null) return
         // A video picked on the page behind the mini player: grow back and play it.
         if (mini?.isMini == true) mini?.expand()
         saveProgress()
@@ -304,6 +314,7 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (inBackground) leaveBackground()
         handler.removeCallbacks(waitTick)
         handler.post(waitTick)
         if (waitingSince != 0L) waitingSince = android.os.SystemClock.elapsedRealtime()
@@ -317,6 +328,7 @@ open class PlayerActivity : ComponentActivity() {
         super.onStop()
         handler.removeCallbacks(waitTick)
         if (blackout != null) screenOff(false)
+        if (enterBackground()) return
         // Free decoders and buffers as soon as we're not visible: important on 1 GB devices.
         saveProgress()
         releasePlayer()
@@ -328,7 +340,117 @@ open class PlayerActivity : ComponentActivity() {
         loadJob?.cancel()
         handler.removeCallbacksAndMessages(null)
         preview.release()
+        if (inBackground) { inBackground = false; PlaybackService.stop(this) }
         releasePlayer()
+    }
+
+    // ---------------------------------------------------------------- leaving the app (phones)
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        ownLeave = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    /** Home was pressed: a playing video shrinks into Android's floating window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (android.os.Build.VERSION.SDK_INT < 30 || this !is PhonePlayerActivity) return
+        val p = player ?: return
+        if (!Store.pip || ownLeave || isFinishing || !p.isPlaying || Store.audioOnly || mini?.isMini == true) return
+        val s = p.videoSize
+        val ratio = if (s.width > 0 && s.height > 0) (s.width.toFloat() / s.height).coerceIn(0.45f, 2.3f) else 16f / 9
+        val at = android.graphics.Rect().also { playerView.getGlobalVisibleRect(it) }
+        runCatching {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational((ratio * 1000).toInt(), 1000)).setSourceRectHint(at).build())
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+        gestures?.cancel()
+        if (inPip) {
+            if (commentsPanel.visibility == View.VISIBLE) closeComments()
+            if (recsPanel.visibility == View.VISIBLE) closeRecs()
+        }
+        playerView.useController = !inPip
+        if (inPip) { playerView.hideController(); topBar.visibility = View.GONE; phoneUi?.onControls(View.GONE) }
+        phoneUi?.setMini(inPip)
+        // The window's X was tapped.
+        if (!inPip && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) finish()
+    }
+
+    /** Called when this screen goes away; true if the sound carries on. */
+    private fun enterBackground(): Boolean {
+        val p = player ?: return false
+        if (dev.litetv.ui.Device.isTv(this) || !Store.background || isFinishing || isChangingConfigurations || ownLeave) return false
+        if (dev.litetv.App.instance.inFront || !p.playWhenReady || p.playbackState == Player.STATE_ENDED) return false
+        // The floating window went away: with the screen still on, that means it was closed.
+        val screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
+        if (inPip && screenOn) return false
+        if (!PlaybackService.start(this, serviceHost)) return false
+        inBackground = true
+        saveProgress()
+        showPicture(false)
+        armSleep()
+        return true
+    }
+
+    private fun leaveBackground() {
+        inBackground = false
+        PlaybackService.stop(this)
+        showPicture(!Store.audioOnly)
+    }
+
+    /** No picture is fetched or decoded while nobody can see it. */
+    private fun showPicture(on: Boolean) {
+        val p = player ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on).build()
+    }
+
+    private val serviceHost = object : PlaybackService.Host {
+        override val session get() = this@PlayerActivity.session
+        override val title get() = titleText.text.toString()
+        override val channel get() = video?.uploader.orEmpty()
+        override val playing get() = player?.playWhenReady == true
+        override val open get() = returnIntent()
+        override fun toggle() { player?.let { if (it.playWhenReady) it.pause() else it.play() } }
+        override fun next() {
+            val inQueue = queue.getOrNull(queueIndex + 1)
+            if (inQueue != null) { saveProgress(); queueIndex++; playUrl(inQueue, null) }
+            else related.firstOrNull()?.let { saveProgress(); playUrl(it.url, it.title) }
+        }
+        override fun stopped() {
+            inBackground = false
+            saveProgress()
+            releasePlayer()
+            PlaybackService.stop(this@PlayerActivity)
+        }
+    }
+
+    private fun returnIntent() = android.app.PendingIntent.getActivity(
+        this, 1, Intent(this, javaClass).putExtra(EXTRA_RETURN, true),
+        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private val gestureHooks = object : PlayerGestures.Hooks {
+        override fun player(): Player? = player
+        override fun allowed() = !inPip && mini?.isMini != true && errorBox.visibility != View.VISIBLE &&
+            upNext.visibility != View.VISIBLE && recsPanel.visibility != View.VISIBLE &&
+            !dev.litetv.ui.GlassAlert.isShowing(this@PlayerActivity)
+        override fun live() = video?.live != false
+        override fun fullscreen() = phoneUi?.portrait != true
+        override fun hideControls() = playerView.hideController()
+        override fun fill(on: Boolean) {
+            playerView.resizeMode = if (on) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        override fun cancelTouch(ev: android.view.MotionEvent) {
+            val c = android.view.MotionEvent.obtain(ev).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+            findViewById<View>(android.R.id.content).dispatchTouchEvent(c)
+            c.recycle()
+        }
     }
 
     // ---------------------------------------------------------------- player setup
@@ -362,11 +484,14 @@ open class PlayerActivity : ComponentActivity() {
             .build()
         p.addListener(listener)
         p.setPlaybackSpeed(speed)
+        if (!dev.litetv.ui.Device.isTv(this)) p.setWakeMode(C.WAKE_MODE_NETWORK) // screen off: keep the stream coming
+        dev.litetv.data.WatchClock.follow(p) { video?.uploader }
         playerView.player = p
         player = p
         // Play/pause from the remote and the system's mini-player controls while browsing.
         session?.release()
-        session = runCatching { androidx.media3.session.MediaSession.Builder(this, p).build() }.getOrNull()
+        session = runCatching { androidx.media3.session.MediaSession.Builder(this, p)
+            .apply { if (!dev.litetv.ui.Device.isTv(this@PlayerActivity)) setSessionActivity(returnIntent()) }.build() }.getOrNull()
         return p
     }
 
@@ -380,6 +505,7 @@ open class PlayerActivity : ComponentActivity() {
         session?.release()
         session = null
         p.removeListener(listener)
+        dev.litetv.data.WatchClock.stop(p)
         p.release()
         player = null
     }
@@ -394,6 +520,7 @@ open class PlayerActivity : ComponentActivity() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             scheduleDim()
+            if (inBackground) PlaybackService.update()
             if (isPlaying) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 handler.removeCallbacks(sponsorTick)
@@ -530,7 +657,7 @@ open class PlayerActivity : ComponentActivity() {
                 val source = withContext(Dispatchers.IO) { MediaBuilder.build(v, opts) }
                 val p = player ?: return@launch
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, Store.audioOnly)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, Store.audioOnly || inBackground)
                     .build()
                 subtitle?.let {
                     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
@@ -543,6 +670,7 @@ open class PlayerActivity : ComponentActivity() {
                 if (!v.live && seek > 0 && v.duration > 0 && seek < v.duration * 1000 - 10_000) p.seekTo(seek) else p.seekTo(0)
                 p.prepare()
                 p.playWhenReady = true
+                if (inBackground) PlaybackService.update()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 showError(Repo.friendlyError(e))
@@ -1077,6 +1205,7 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ownLeave = false
         armSleep()
     }
 
@@ -1119,7 +1248,9 @@ open class PlayerActivity : ComponentActivity() {
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         lastTouchAt = SystemClock.uptimeMillis()
         if (blackout != null) { if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) screenOff(false); return true }
-        if (mini?.onTouch(ev) == true) return true
+        if (inPip) return super.dispatchTouchEvent(ev)
+        if (mini?.onTouch(ev) == true) { gestures?.cancel(); return true }
+        if (gestures?.onTouch(ev) == true) return true
         return super.dispatchTouchEvent(ev)
     }
 
@@ -1169,6 +1300,8 @@ open class PlayerActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         phoneUi?.applyOrientation()
+        gestures?.cancel()
+        if (phoneUi?.portrait == true) playerView.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         hideSystemBars()
     }
 
@@ -1341,6 +1474,7 @@ open class PlayerActivity : ComponentActivity() {
         private const val EXTRA_QUEUE = "queue"
         private const val EXTRA_INDEX = "index"
         private const val EXTRA_FROM_START = "from_start"
+        private const val EXTRA_RETURN = "return"
 
         /** Phones (Android 11+) get the player that can shrink into a mini player. */
         fun playerClass(ctx: Context): Class<out PlayerActivity> =

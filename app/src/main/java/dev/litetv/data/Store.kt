@@ -190,6 +190,11 @@ object Store {
     /** Recommendations found by searching, kept so the next visit to Home starts with them. */
     fun searchRecs(): List<Card> = readList("recs")
 
+    /** Videos from the signed-in account's YouTube home page. */
+    fun accountRecs(): List<Card> = readList("acct")
+
+    fun saveAccountRecs(cards: List<Card>) = writeList("acct", cards.take(120))
+
     fun addSearchRecs(cards: List<Card>) =
         writeList("recs", (cards + readList("recs")).distinctBy { it.url }.take(150))
 
@@ -270,6 +275,21 @@ object Store {
     var highRefresh: Boolean
         get() = prefs.getBoolean("high_refresh", true)
         set(v) = prefs.edit().putBoolean("high_refresh", v).apply()
+
+    /** Phones: a playing video shrinks into a floating window when you leave LiteTV. */
+    var pip: Boolean
+        get() = prefs.getBoolean("pip", true)
+        set(v) = prefs.edit().putBoolean("pip", v).apply()
+
+    /** Phones: the sound keeps playing with the screen off or another app in front. */
+    var background: Boolean
+        get() = prefs.getBoolean("background", true)
+        set(v) = prefs.edit().putBoolean("background", v).apply()
+
+    /** Signed in: Home leads with the account's own YouTube recommendations. */
+    var accountHome: Boolean
+        get() = prefs.getBoolean("account_home", true)
+        set(v) = prefs.edit().putBoolean("account_home", v).apply()
 
     /** Look of the app: 0 classic (dark), 1 liquid glass. */
     var theme: Int

@@ -52,6 +52,7 @@ object MiniHost {
         card = c
         session = runCatching { MediaSession.Builder(App.instance, p).setId("litetv-mini").build() }.getOrNull()
         p.addListener(endListener)
+        dev.litetv.data.WatchClock.follow(p) { card?.channelName }
         listeners.forEach { it() }
     }
 
@@ -68,6 +69,7 @@ object MiniHost {
         box = null; view = null
         session?.release(); session = null
         p.removeListener(endListener)
+        dev.litetv.data.WatchClock.stop(p)
         p.release()
         player = null
         card = null

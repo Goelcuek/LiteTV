@@ -31,7 +31,22 @@ object Nav {
         }
     }
 
-    fun play(a: Activity, c: Card) = a.startActivity(PlayerActivity.intent(a, c.url, c.title))
+    /** The picture that was tapped; the next screen grows out of it. */
+    var from: android.view.View? = null
+
+    private fun grow(): android.os.Bundle? {
+        val v = from?.takeIf { it.isAttachedToWindow && it.width > 0 }
+        from = null
+        if (v == null || !v.isInTouchMode) return null
+        return android.app.ActivityOptions.makeScaleUpAnimation(v, 0, 0, v.width, v.height).toBundle()
+    }
+
+    fun play(a: Activity, c: Card) {
+        if (c.short && !Store.kids && Device.isPhone(a)) shorts(a, listOf(c), 0)
+        else a.startActivity(PlayerActivity.intent(a, c.url, c.title), grow())
+    }
+
+    fun shorts(a: Activity, cards: List<Card>, index: Int) = dev.litetv.player.ShortsActivity.open(a, cards, index, grow())
 
     fun openChannel(a: Activity, c: Card) {
         val url = c.channelUrl ?: return
