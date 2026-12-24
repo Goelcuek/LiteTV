@@ -59,7 +59,11 @@ class PhonePlayerUi(
     private val reflections = dev.litetv.ui.Reflections(a)
     private var video: Video? = null
     private var expanded = false
-    private var cutoutTop = 0
+    /** Room for the status bar or camera notch, and for the phone's navigation buttons. */
+    private var topInset = 0
+    private var bottomInset = 0
+    /** Dark backing for the navigation buttons, over whatever scrolls under them. */
+    private val navStrip = View(a).apply { setBackgroundColor(0xD9000000.toInt()) }
 
     /** Buttons over the video while the controls are showing. */
     private val overlay = FrameLayout(a).apply { visibility = View.GONE }
@@ -84,6 +88,7 @@ class PhonePlayerUi(
         ambient.reflections = reflections
         ambient.follow { hooks.videoView() }
         area.addView(list, FrameLayout.LayoutParams(-1, -1))
+        area.addView(navStrip, FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM))
         root.addView(area, root.childCount - 1) // below the audio-only dim layer
 
         // Overlay buttons: collapse (top left), options + fullscreen (top right).
@@ -98,10 +103,20 @@ class PhonePlayerUi(
         overlay.addView(fullWrap, FrameLayout.LayoutParams(size(), size(), Gravity.TOP or Gravity.END))
         videoArea.addView(overlay, FrameLayout.LayoutParams(-1, -1))
 
-        // Keep the video clear of a camera notch when upright.
+        // The screen reaches behind the system bars; the layout below keeps clear of them.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(a.window, false)
+        @Suppress("DEPRECATION")
+        a.window.statusBarColor = 0
+        @Suppress("DEPRECATION")
+        a.window.navigationBarColor = 0
+        if (android.os.Build.VERSION.SDK_INT >= 29) a.window.isNavigationBarContrastEnforced = false
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            cutoutTop = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top
-            applyOrientation()
+            if (!mini) { // the small mini player window has no bars of its own
+                val i = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                topInset = i.top
+                bottomInset = i.bottom
+                applyOrientation()
+            }
             insets
         }
         bindActions()
@@ -203,10 +218,11 @@ class PhonePlayerUi(
         val w = a.resources.displayMetrics.widthPixels
         if (portrait) {
             val h = w * 9 / 16
-            row.layoutParams = FrameLayout.LayoutParams(-1, h, Gravity.TOP).apply { topMargin = cutoutTop }
-            area.layoutParams = FrameLayout.LayoutParams(-1, -1).apply { topMargin = cutoutTop + h }
+            row.layoutParams = FrameLayout.LayoutParams(-1, h, Gravity.TOP).apply { topMargin = topInset }
+            area.layoutParams = FrameLayout.LayoutParams(-1, -1).apply { topMargin = topInset + h }
             area.visibility = View.VISIBLE
             moveComments(intoArea = true)
+            bottomRoom(bottomInset)
             fullBtn.setImageResource(R.drawable.ic_fullscreen)
             topBarPad(false)
         } else {
@@ -214,8 +230,19 @@ class PhonePlayerUi(
             row.layoutParams = FrameLayout.LayoutParams(-1, -1)
             area.visibility = View.GONE
             moveComments(intoArea = false)
+            bottomRoom(0)
             fullBtn.setImageResource(R.drawable.ic_fullscreen_exit)
         }
+    }
+
+    /** The last video and the last comment can scroll clear of the navigation buttons. */
+    private fun bottomRoom(px: Int) {
+        val pad = (24 * d).toInt() + px
+        list.setPadding(0, 0, 0, pad)
+        commentsPanel.findViewById<View>(R.id.comments_scroll)?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, pad) }
+        // Gesture navigation is only a thin line: no backing needed.
+        navStrip.visibility = if (px > 32 * d) View.VISIBLE else View.GONE
+        navStrip.layoutParams = FrameLayout.LayoutParams(-1, px, Gravity.BOTTOM)
     }
 
     /** Upright, comments replace the details under the video; sideways they sit beside it. */

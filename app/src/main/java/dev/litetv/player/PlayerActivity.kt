@@ -1256,12 +1256,25 @@ open class PlayerActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && mini?.isMini != true) hideSystemBars()
+        if (hasFocus && mini?.isMini != true) updateSystemBars()
     }
 
-    /** Full screen on phones: hide the status and navigation bars (swipe from an edge to see them). */
-    private fun hideSystemBars() {
+    /**
+     * Upright on a phone, the status bar and the Back/Home/Recents buttons stay; the page makes room
+     * for them. Sideways they hide for the video (swipe from an edge to see them).
+     */
+    private fun updateSystemBars() {
         val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (phoneUi != null) {
+            @Suppress("DEPRECATION")
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        if (phoneUi?.portrait == true) {
+            c.isAppearanceLightStatusBars = false
+            c.isAppearanceLightNavigationBars = false
+            c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            return
+        }
         c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
     }
@@ -1302,7 +1315,7 @@ open class PlayerActivity : ComponentActivity() {
         phoneUi?.applyOrientation()
         gestures?.cancel()
         if (phoneUi?.portrait == true) playerView.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-        hideSystemBars()
+        updateSystemBars()
     }
 
     private var blackout: View? = null

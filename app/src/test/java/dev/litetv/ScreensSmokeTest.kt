@@ -242,7 +242,29 @@ abstract class ScreensSmokeBase {
 }
 
 @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
-class PhoneScreensTest : ScreensSmokeBase()
+class PhoneScreensTest : ScreensSmokeBase() {
+    /** Upright, the phone's own buttons stay visible and nothing important sits under them. */
+    @Test fun playerKeepsSystemButtons() {
+        val play = PlayerActivity.intent(ApplicationProvider.getApplicationContext(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Test")
+        ActivityScenario.launch<PlayerActivity>(play).use { sc ->
+            sc.onActivity { a ->
+                a.onWindowFocusChanged(true)
+                shadowOf(Looper.getMainLooper()).idle()
+                @Suppress("DEPRECATION")
+                org.junit.Assert.assertEquals(0, a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                val root = a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+                val bars = androidx.core.view.WindowInsetsCompat.Builder()
+                    .setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, 90, 0, 0))
+                    .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, 144)).build()
+                androidx.core.view.ViewCompat.dispatchApplyWindowInsets(root, bars)
+                val ui = PlayerActivity::class.java.getDeclaredField("phoneUi").apply { isAccessible = true }.get(a) as dev.litetv.player.PhonePlayerUi
+                org.junit.Assert.assertEquals(90, (ui.videoRow.layoutParams as android.view.ViewGroup.MarginLayoutParams).topMargin)
+                val list = dev.litetv.player.PhonePlayerUi::class.java.getDeclaredField("list").apply { isAccessible = true }.get(ui) as android.view.View
+                org.junit.Assert.assertEquals(144 + 72, list.paddingBottom)
+            }
+        }
+    }
+}
 
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class TvScreensTest : ScreensSmokeBase() {
