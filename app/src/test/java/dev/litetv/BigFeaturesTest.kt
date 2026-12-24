@@ -150,13 +150,16 @@ class BigFeaturesTest {
 
         // Slide on the left: brightness, but only in fullscreen.
         a.window.attributes = a.window.attributes.apply { screenBrightness = 0.2f }
+        shadowOf(Looper.getMainLooper()).idle()
+        // Changing the window lays it out again: aim by its current size.
+        fun at(action: Int, y: Float) = ev(action, area.width * 0.1f, area.height * y)
         full = false
-        ev(MotionEvent.ACTION_DOWN, 100f, 450f); assertFalse(ev(MotionEvent.ACTION_MOVE, 100f, 200f)); ev(MotionEvent.ACTION_UP, 100f, 200f)
+        at(MotionEvent.ACTION_DOWN, 0.75f); assertFalse(at(MotionEvent.ACTION_MOVE, 0.3f)); at(MotionEvent.ACTION_UP, 0.3f)
         assertEquals(0.2f, a.window.attributes.screenBrightness)
         t += 2000; full = true
-        ev(MotionEvent.ACTION_DOWN, 100f, 450f)
-        assertTrue(ev(MotionEvent.ACTION_MOVE, 100f, 350f)); ev(MotionEvent.ACTION_MOVE, 100f, 200f)
-        assertTrue(ev(MotionEvent.ACTION_UP, 100f, 200f))
+        at(MotionEvent.ACTION_DOWN, 0.75f)
+        assertTrue(at(MotionEvent.ACTION_MOVE, 0.6f)); at(MotionEvent.ACTION_MOVE, 0.3f)
+        assertTrue(at(MotionEvent.ACTION_UP, 0.3f))
         assertTrue("brightness ${a.window.attributes.screenBrightness}", a.window.attributes.screenBrightness > 0.4f)
         assertNull(filled)
     }

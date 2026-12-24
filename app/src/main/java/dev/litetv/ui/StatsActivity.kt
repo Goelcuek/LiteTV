@@ -66,7 +66,7 @@ class StatsActivity : ComponentActivity() {
             tiles.addView(t, LinearLayout.LayoutParams(0, -1, 1f).apply { if (!last) marginEnd = dp(12) })
         }
         tile(if (s.streak == 1) "1 day" else "${s.streak} days", "in a row", false)
-        tile(if (s.total == 0) "0 min" else WatchClock.label(s.total), "in total", false)
+        tile(if (s.total < 3600) "${s.total / 60} min" else String.format(Locale.getDefault(), "%.1f h", s.total / 3600f), "in total", false)
         tile("${Store.watched().size}", "finished", true)
         box.addView(tiles, gap(14))
 
