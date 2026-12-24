@@ -382,18 +382,14 @@ class SettingsActivity : ComponentActivity() {
                         { Store.blockedChannels().size.let { if (it == 0) "None" else "$it" } }) { showBlocked() },
                 )
             },
-            Section("Your stats", "How much you watch, and what. Counted on this device only.", R.drawable.ic_stats) {
+            Section("Profiles", "Everyone gets their own history, subscriptions, playlists and settings.", R.drawable.ic_cat_profile) {
                 listOf(
-                    Action("Open your stats", "This week, days in a row and your top channels.") {
+                    Action("Your stats", "How much you watch, days in a row and your top channels.") {
                         startActivity(android.content.Intent(this, StatsActivity::class.java))
                     },
                     Action("Clear stats", "Starts counting from zero.") {
                         confirm("Clear your stats?", "Your history stays.") { dev.litetv.data.WatchClock.clear(); toast("Stats cleared") }
                     },
-                )
-            },
-            Section("Profiles", "Everyone gets their own history, subscriptions, playlists and settings.", R.drawable.ic_cat_profile) {
-                listOf(
                     Action("Who's watching", "Switch to another profile.", { Profiles.current().name }) {
                         ProfileUi.pick(this) { updateProfile(); refresh() }
                     },

@@ -125,7 +125,7 @@ abstract class ShotsBase(private val device: String) {
                 idle()
                 val l = a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.list)
                 if (device == "phone") l.scrollBy(0, 500)
-                else { l.findViewById<View?>(R.id.thumb)?.let { t -> generateSequence(t) { it.parent as? View }.firstOrNull { it.isFocusable }?.requestFocus() }; idle(); idle() }
+                else { l.findViewById<View?>(R.id.thumb)?.let { t -> generateSequence(t) { it.parent as? View }.firstOrNull { it.isFocusable }?.let { it.isFocusableInTouchMode = true; it.requestFocus() } }; idle(); idle() }
                 shot(a, "$n-home")
             } }
             val shorts = titles.mapIndexed { i, t -> Card(type = Card.VIDEO, url = "https://www.youtube.com/watch?v=%011d".format(i + 50),
