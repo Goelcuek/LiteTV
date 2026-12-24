@@ -367,9 +367,11 @@ class SettingsActivity : ComponentActivity() {
                         sizes, { Store.playerButtons }) { Store.playerButtons = it },
                 ) + listOfNotNull(Device.bestMode(this).takeIf { !Device.isTv(this) }?.let { m ->
                     Toggle("${m.refreshRate.roundToInt()} Hz mode",
-                        "Runs LiteTV at your screen's top refresh rate (${m.refreshRate.roundToInt()} Hz) for smoother scrolling and animations. Uses a little more battery.",
+                        "Asks for your screen's top refresh rate, for smoother scrolling and animations. Uses a little more battery." +
+                            if ((getSystemService(POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode) " Battery saver is on, and usually holds the screen at 60 Hz." else "",
                         { Store.highRefresh }) { Store.highRefresh = it; Device.fastestRefresh(this) }
-                })
+                }, Toggle("Show frame rate", "A small counter: the screen's rate and how many frames LiteTV draws while something moves.",
+                    { Store.showFps }) { Store.showFps = it; FrameMeter.update(this) }.takeIf { !Device.isTv(this) })
             },
             Section("Home & recommendations", "What you see on the home screen and in lists.", R.drawable.ic_home) {
                 listOf(

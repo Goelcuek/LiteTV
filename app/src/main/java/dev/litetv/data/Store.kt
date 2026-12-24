@@ -276,6 +276,11 @@ object Store {
         get() = prefs.getBoolean("high_refresh", true)
         set(v) = prefs.edit().putBoolean("high_refresh", v).apply()
 
+    /** Shows the screen's rate and LiteTV's own frame rate in a corner. */
+    var showFps: Boolean
+        get() = prefs.getBoolean("show_fps", false)
+        set(v) = prefs.edit().putBoolean("show_fps", v).apply()
+
     /** Phones: a playing video shrinks into a floating window when you leave LiteTV. */
     var pip: Boolean
         get() = prefs.getBoolean("pip", true)

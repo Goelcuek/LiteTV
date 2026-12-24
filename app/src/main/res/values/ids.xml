@@ -1,0 +1,4 @@
+<resources>
+    <item name="high_rate" type="id" />
+    <item name="frame_meter" type="id" />
+</resources>

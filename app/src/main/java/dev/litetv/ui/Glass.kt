@@ -112,6 +112,7 @@ class GlassPainter(private val host: View) {
     private val srcPos = IntArray(2)
     private var node: Any? = null // RenderNode on API 29+
     private var effectKey = ""
+    private var guardedAt = 0L
     private var recording = false
 
     /**
@@ -122,13 +123,8 @@ class GlassPainter(private val host: View) {
      */
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         if (on && live() && (!still || movedSinceDrawn())) host.invalidate()
-        moved = false
         true
     }
-
-    /** Lists scroll by moving their children, which doesn't mark the list itself as changed. */
-    private var moved = false
-    private val scrolled = ViewTreeObserver.OnScrollChangedListener { moved = true }
 
     /** Off (classic theme): the host shows its normal background and nothing extra is drawn. */
     var on = false
@@ -151,12 +147,11 @@ class GlassPainter(private val host: View) {
     fun live() = SUPPORTED && source != null && host.isHardwareAccelerated
 
     fun onAttached() {
+        guardedAt = 0L
         host.viewTreeObserver.addOnPreDrawListener(preDraw)
-        host.viewTreeObserver.addOnScrollChangedListener(scrolled)
     }
     fun onDetached() {
         host.viewTreeObserver.removeOnPreDrawListener(preDraw)
-        host.viewTreeObserver.removeOnScrollChangedListener(scrolled)
     }
 
     /** Draws the glass; call before the host draws its children. */
@@ -241,7 +236,6 @@ class GlassPainter(private val host: View) {
             style = Paint.Style.STROKE
             strokeWidth = kotlin.math.ceil(0.5f * d) * 2f // half of it falls outside and is clipped
             blendMode = android.graphics.BlendMode.PLUS
-            maskFilter = android.graphics.BlurMaskFilter(0.25f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
         }.also { hiPaint = it }
         if (key != hiFor) {
             hiFor = key
@@ -260,7 +254,9 @@ class GlassPainter(private val host: View) {
     @RequiresApi(Build.VERSION_CODES.S)
     private fun drawBackdrop(c: Canvas, w: Int, h: Int) {
         val src = source ?: return
-        GlassEdgeEffectFactory.guard(src) // lists added since the last frame too (cheap tree walk)
+        // Lists added since then too; a walk over the whole page is too much for every single frame.
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - guardedAt > 400) { guardedAt = now; GlassEdgeEffectFactory.guard(src) }
         val n = (node as? RenderNode) ?: RenderNode("glass").also { node = it }
         host.getLocationInWindow(pos)
         drawnAt[0] = pos[0]; drawnAt[1] = pos[1]

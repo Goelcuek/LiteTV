@@ -108,10 +108,35 @@ object Device {
             }
             // Android 15+: also tell the renderer this window wants its frames at the high rate.
             if (android.os.Build.VERSION.SDK_INT >= 35) {
-                a.window.decorView.requestedFrameRate =
-                    if (on) android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+                // By default the system may trade smoothness for battery; the request alone loses to that.
+                a.window.isFrameRatePowerSavingsBalanced = !on
+                a.window.setFrameRateBoostOnTouchEnabled(true)
+                voteHigh(a, on)
             }
         }
+    }
+
+    /**
+     * Android 15+: each view asks for its own frame rate, and only the ones being redrawn count, so
+     * asking on the window's root alone does nothing for the lists inside it. Lists (and the views
+     * around them) ask here, including those added later.
+     */
+    @androidx.annotation.RequiresApi(35)
+    private fun voteHigh(a: android.app.Activity, on: Boolean) {
+        val root = a.window.decorView
+        ask(root, if (on) android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT)
+        if (root.getTag(dev.litetv.R.id.high_rate) != null) return
+        root.setTag(dev.litetv.R.id.high_rate, true)
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            if (dev.litetv.data.Store.highRefresh) ask(root, android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+        }
+    }
+
+    @androidx.annotation.RequiresApi(35)
+    private fun ask(v: android.view.View, rate: Float) {
+        if (v is android.view.TextureView || v is android.view.SurfaceView) return // the video keeps its own rate
+        if (v.requestedFrameRate != rate) v.requestedFrameRate = rate
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) ask(v.getChildAt(i), rate)
     }
 
     /** The fastest mode at the current resolution (null if the screen has only one rate). */

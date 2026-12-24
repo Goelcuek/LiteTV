@@ -178,4 +178,29 @@ class BigFeaturesTest {
         v.show(android.graphics.Bitmap.createBitmap(32, 18, android.graphics.Bitmap.Config.ARGB_8888))
         v.draw(c)
     }
+
+    @Test fun frameCounter() {
+        fun run(hz: Int, took: Long): dev.litetv.ui.FrameMeter.Result? {
+            val c = dev.litetv.ui.FrameMeter.Counter()
+            var r: dev.litetv.ui.FrameMeter.Result? = null
+            for (k in 1..hz) c.frame(1_000_000_000L + k * 1_000_000_000L / hz, took, 120f)?.let { r = it }
+            return r
+        }
+        assertEquals(120, run(120, 9_000_000)!!.fps); assertEquals(0, run(120, 9_000_000)!!.late)
+        assertEquals(60, run(60, 9_000_000)!!.fps)
+        assertEquals(100, run(60, 30_000_000)!!.late)
+        // Standing still isn't slow.
+        val c = dev.litetv.ui.FrameMeter.Counter()
+        assertNull(c.frame(1_000_000_000L, 1, 120f)); assertNull(c.frame(9_000_000_000L, 1, 120f))
+    }
+
+    @Test fun frameCounterComesAndGoes() {
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        Store.showFps = true
+        dev.litetv.ui.FrameMeter.update(a); dev.litetv.ui.FrameMeter.update(a)
+        assertTrue(a.window.decorView.findViewById<View?>(R.id.frame_meter) != null)
+        Store.showFps = false
+        dev.litetv.ui.FrameMeter.update(a)
+        assertNull(a.window.decorView.findViewById<View?>(R.id.frame_meter))
+    }
 }

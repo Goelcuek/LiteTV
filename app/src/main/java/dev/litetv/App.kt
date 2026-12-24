@@ -80,7 +80,7 @@ class App : Application(), ImageLoaderFactory {
                     main.postDelayed(stopServer, 5000)
                 }
             }
-            override fun onActivityResumed(a: Activity) { resumed = WeakReference(a) }
+            override fun onActivityResumed(a: Activity) { resumed = WeakReference(a); dev.litetv.ui.FrameMeter.update(a) }
             override fun onActivityPaused(a: Activity) {}
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}

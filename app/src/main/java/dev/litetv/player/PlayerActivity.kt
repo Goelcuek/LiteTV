@@ -482,6 +482,8 @@ open class PlayerActivity : ComponentActivity() {
                 true
             )
             .build()
+        // Otherwise a 30 fps video may pull the whole screen, scrolling included, down to its rate.
+        if (!dev.litetv.ui.Device.isTv(this) && Store.highRefresh) p.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         p.addListener(listener)
         p.setPlaybackSpeed(speed)
         if (!dev.litetv.ui.Device.isTv(this)) p.setWakeMode(C.WAKE_MODE_NETWORK) // screen off: keep the stream coming

@@ -146,6 +146,7 @@ class ShortsActivity : ComponentActivity() {
         AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true
     ).setHandleAudioBecomingNoisy(true).build().also { p ->
         p.repeatMode = Player.REPEAT_MODE_ONE
+        if (Store.highRefresh) p.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         p.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { page?.playing() }
             override fun onIsPlayingChanged(isPlaying: Boolean) { page?.refreshPaused() }
