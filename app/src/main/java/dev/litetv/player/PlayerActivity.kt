@@ -220,11 +220,13 @@ open class PlayerActivity : ComponentActivity() {
         findViewById<View>(R.id.btn_play_next).setOnClickListener { playNextNow() }
         setUpRecs()
         // "Player buttons" setting: make LiteTV's own buttons over the video bigger or smaller.
-        dev.litetv.ui.Device.scaleButtons(
-            dev.litetv.ui.Device.playerScale(),
-            findViewById(R.id.top_buttons), findViewById(R.id.recs_actions), upNext,
-            errorBox, findViewById(R.id.comments_close),
-        )
+        val tv = dev.litetv.ui.Device.isTv(this)
+        val scale = dev.litetv.ui.Device.playerScale()
+        dev.litetv.ui.Device.scaleButtons(if (tv) scale * 0.82f else scale, findViewById(R.id.top_buttons), findViewById(R.id.recs_actions))
+        dev.litetv.ui.Device.scaleButtons(scale, upNext, errorBox, findViewById(R.id.comments_close))
+        if (tv) roomyTvTitle()
+        // Media3's own gear: the remote can't reach it (left/right skip) and Speed, Audio and Quality cover it.
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
         dev.litetv.ui.GlassUi.floatOverVideo(findViewById(R.id.up_next), playerView, playerView.videoSurfaceView)
         dev.litetv.ui.GlassUi.floatOverVideo(findViewById(R.id.recs_panel), playerView, playerView.videoSurfaceView)
         if (dev.litetv.ui.GlassUi.on) findViewById<View>(R.id.preview_box).apply {
@@ -307,6 +309,7 @@ open class PlayerActivity : ComponentActivity() {
         findViewById<View>(R.id.btn_chapters).visibility = View.GONE
         pendingSeekMs = Store.resumePosition(u)
         titleText.text = title ?: ""
+        findViewById<View>(R.id.byline).visibility = View.GONE
         phoneUi?.reset(title)
         hideUpNext()
         load()
@@ -595,6 +598,7 @@ open class PlayerActivity : ComponentActivity() {
                 val v = Repo.video(u, force)
                 video = v
                 titleText.text = v.title
+                if (dev.litetv.ui.Device.isTv(this@PlayerActivity)) showByline(v)
                 phoneUi?.let { ui ->
                     ui.showVideo(v)
                     if (!v.live) launch { dev.litetv.net.Dislikes.get(v.id)?.let { if (video === v) ui.showDislikes(it.dislikes) } }
@@ -1281,6 +1285,38 @@ open class PlayerActivity : ComponentActivity() {
         c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
     }
 
+    /** TV: the title gets the whole width, with the channel under it and the buttons on their own row. */
+    private fun roomyTvTitle() {
+        val d = resources.displayMetrics.density
+        (topBar as android.widget.LinearLayout).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.START
+            setPadding(paddingLeft, paddingTop, paddingRight, (56 * d).toInt())
+        }
+        (titleText.parent as View).layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2)
+        titleText.isSingleLine = false
+        titleText.maxLines = 2
+        titleText.textSize = 22f
+        titleText.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        for (t in listOf(titleText, findViewById(R.id.byline), chapterText)) t.setShadowLayer(4 * d, 0f, d, 0xCC000000.toInt())
+        findViewById<View>(R.id.top_scroll).layoutParams = android.widget.LinearLayout.LayoutParams(-2, -2).apply {
+            marginStart = (-10 * d).toInt() // the first button's own margin: line it up with the title
+            topMargin = (6 * d).toInt()
+        }
+    }
+
+    private fun showByline(v: Video) {
+        val parts = listOfNotNull(
+            v.uploader.takeIf { it.isNotBlank() },
+            v.views.takeIf { it >= 0 }?.let { Fmt.views(it, v.live) },
+            v.date?.let { Fmt.ago(it) ?: it }?.takeIf { it.isNotBlank() },
+        )
+        findViewById<TextView>(R.id.byline).apply {
+            text = parts.joinToString("  •  ")
+            visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
     /** Phones: smaller centre buttons, no gear (Quality & more covers it), quiet white seek bar. */
     private fun compactPhoneControls() {
         if (dev.litetv.ui.Device.isTv(this)) return
@@ -1471,8 +1507,8 @@ open class PlayerActivity : ComponentActivity() {
                 return true
             }
         }
-        // First BACK hides the controls while playing; second BACK leaves the player.
-        if (phoneUi == null && event.keyCode == KeyEvent.KEYCODE_BACK && playerView.isControllerFullyVisible && p.isPlaying) {
+        // First BACK hides the controls, playing or paused; second BACK leaves the player.
+        if (phoneUi == null && event.keyCode == KeyEvent.KEYCODE_BACK && playerView.isControllerFullyVisible) {
             if (event.action == KeyEvent.ACTION_UP) playerView.hideController()
             return true
         }

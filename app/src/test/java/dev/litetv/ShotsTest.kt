@@ -184,6 +184,18 @@ abstract class ShotsBase(private val device: String) {
                     idle()
                     val f = PlayerActivity::class.java.getDeclaredField("phoneUi").apply { isAccessible = true }
                     (f.get(a) as? PhonePlayerUi)?.let { it.showVideo(video()); it.setRelated(cards) }
+                    if (f.get(a) == null) {
+                        // The controls, as after pressing Up.
+                        a.findViewById<android.widget.TextView>(R.id.title).text = video().title + ": eight hours through the mountains, filmed from the driver's cab"
+                        PlayerActivity::class.java.getDeclaredMethod("showByline", Video::class.java).apply { isAccessible = true }.invoke(a, video())
+                        a.findViewById<View>(R.id.error_box)?.visibility = View.GONE
+                        a.findViewById<View>(R.id.loading).visibility = View.GONE
+                        a.findViewById<View>(R.id.btn_chapters).visibility = View.VISIBLE
+                        a.findViewById<View>(R.id.btn_captions).visibility = View.VISIBLE
+                        a.findViewById<androidx.media3.ui.PlayerView>(R.id.player).showController()
+                        a.findViewById<View>(R.id.btn_channel).apply { isFocusableInTouchMode = true; requestFocus() }
+                        shot(a, "$n-controls")
+                    }
                     if (f.get(a) == null) PlayerActivity::class.java.getDeclaredMethod("showRecs").apply { isAccessible = true }.invoke(a)
                     shot(a, "$n-player")
                 }

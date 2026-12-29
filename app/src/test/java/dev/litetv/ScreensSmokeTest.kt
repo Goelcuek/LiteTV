@@ -274,4 +274,26 @@ class TvScreensTest : ScreensSmokeBase() {
         shadowOf(ctx.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         org.junit.Assert.assertTrue(dev.litetv.ui.Device.isTv(ctx))
     }
+
+    /** Paused: the first Back only puts the controls away, the second leaves the video. */
+    @Test fun backHidesControlsWhilePaused() {
+        val play = PlayerActivity.intent(ApplicationProvider.getApplicationContext(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "Test")
+        ActivityScenario.launch<PlayerActivity>(play).use { sc ->
+            sc.onActivity { a ->
+                fun wait() = shadowOf(Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+                fun back() { for (k in 0..1) a.dispatchKeyEvent(android.view.KeyEvent(k, android.view.KeyEvent.KEYCODE_BACK)); wait() }
+                a.findViewById<android.view.View>(R.id.error_box).visibility = android.view.View.GONE
+                val pv = a.findViewById<androidx.media3.ui.PlayerView>(R.id.player)
+                org.junit.Assert.assertEquals(android.view.View.GONE, pv.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_settings).visibility)
+                pv.player!!.pause()
+                pv.showController(); wait()
+                org.junit.Assert.assertTrue(pv.isControllerFullyVisible)
+                back()
+                org.junit.Assert.assertFalse(a.isFinishing)
+                org.junit.Assert.assertFalse(pv.isControllerFullyVisible)
+                back()
+                org.junit.Assert.assertTrue(a.isFinishing)
+            }
+        }
+    }
 }

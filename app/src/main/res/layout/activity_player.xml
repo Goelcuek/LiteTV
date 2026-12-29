@@ -52,6 +52,18 @@
                 android:textColor="#FFFFFF"
                 android:textSize="20sp" />
 
+            <!-- TV only: channel, views and date -->
+            <TextView
+                android:id="@+id/byline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#E6FFFFFF"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/chapter"
                 android:layout_width="match_parent"
@@ -66,6 +78,7 @@
 
         <!-- Buttons scroll sideways when the screen is narrow (phones) -->
         <HorizontalScrollView
+            android:id="@+id/top_scroll"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
